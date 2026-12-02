@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Header, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import mysql.connector
@@ -35,9 +35,51 @@ def get_db_connection():
     except mysql.connector.Error as err:
         raise HTTPException(status_code=500, detail=f"Database Connection Error: {err}")
 
+
+def resolve_child_names(last_name_val: Optional[str], first_name_val: Optional[str], name_val: Optional[str]) -> tuple[str, str, str]:
+    last_name = str(last_name_val or "").strip()
+    first_name = str(first_name_val or "").strip()
+    full_name = str(name_val or "").strip()
+
+    if not last_name and not first_name and full_name:
+        parts = full_name.split()
+        if len(parts) == 1:
+            first_name = parts[0]
+        elif len(parts) > 1:
+            last_name = parts[-1]
+            first_name = " ".join(parts[:-1])
+
+    combined_name = f"{first_name} {last_name}".strip() or full_name
+    return last_name, first_name, combined_name
+
+
+def format_child_record(row: dict) -> dict:
+    first_name = str(row.get("first_name") or "").strip()
+    last_name = str(row.get("last_name") or "").strip()
+    existing_name = str(row.get("name") or "").strip()
+    computed_name = f"{first_name} {last_name}".strip() or existing_name
+    return {
+        **row,
+        "last_name": last_name,
+        "first_name": first_name,
+        "name": computed_name,
+    }
+
+
 # Pydantic Models
+
+class UserRequestCreate(BaseModel):
+    user_id: int
+    child_id: Optional[int] = None
+    schedule_id: Optional[int] = None
+    request_type: Optional[str] = "general_request"
+    message: str
+
+
 class ChildModel(BaseModel):
-    name: str
+    last_name: Optional[str] = None
+    first_name: Optional[str] = None
+    name: Optional[str] = None
     dob: str
     gender: str
     age: int
@@ -46,7 +88,7 @@ class ChildModel(BaseModel):
     purok: str
     weight: float
     height: float
-    nutritionalStatus: str
+    nutritionalStatus: Optional[str] = None
 
 class VaccineScheduleModel(BaseModel):
     childId: int
@@ -67,6 +109,38 @@ def read_root():
         "history": activity_history,
     }
 
+
+def _ensure_user_requests_table(cursor) -> None:
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS user_requests (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            user_id INT NOT NULL,
+            child_id INT NULL,
+            schedule_id INT NULL,
+            request_type VARCHAR(64) DEFAULT 'general_request',
+            message TEXT NOT NULL,
+            status VARCHAR(32) DEFAULT 'Pending',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
+
+def _table_has_column(cursor, table_name: str, column_name: str) -> bool:
+    cursor.execute(
+        """
+        SELECT COUNT(*) AS cnt
+        FROM INFORMATION_SCHEMA.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME = %s
+          AND COLUMN_NAME = %s
+        """,
+        (table_name, column_name),
+    )
+    row = cursor.fetchone()
+    return bool(row and int(row.get("cnt", 0)) > 0)
+
+
 # ==========================================
 # CHILDREN ENDPOINTS
 # ==========================================
@@ -74,15 +148,46 @@ def read_root():
 @app.post("/api/children")
 def add_child(child: ChildModel):
     conn = get_db_connection()
-    cursor = conn.cursor()
+    cursor = conn.cursor(dictionary=True)
     try:
+        first_name = " ".join((child.first_name or "").strip().split())
+        last_name = " ".join((child.last_name or "").strip().split())
+
+        if not first_name and not last_name and child.name:
+            parts = " ".join(str(child.name).strip().split()).split(" ")
+            if len(parts) == 1:
+                first_name = parts[0]
+            elif len(parts) > 1:
+                first_name = " ".join(parts[:-1])
+                last_name = parts[-1]
+
+        combined_name = f"{first_name} {last_name}".strip()
+
+        cursor.execute(
+            """
+            SELECT id FROM children
+            WHERE LOWER(TRIM(first_name)) = LOWER(%s)
+              AND LOWER(TRIM(last_name)) = LOWER(%s)
+            LIMIT 1
+            """,
+            (first_name, last_name),
+        )
+        if cursor.fetchone():
+            raise HTTPException(
+                status_code=409,
+                detail="Failed, the children already exist!",
+            )
+
+        computed_status = compute_nutritional_status_from_age_weight(child.age, child.weight)
+
         query = """
-            INSERT INTO children 
-            (name, dob, gender, age, guardian, contact, purok, weight, height, nutritional_status)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            INSERT INTO children
+            (first_name, last_name, dob, gender, age, guardian, contact, purok, weight, height, nutritional_status)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """
         values = (
-            child.name,
+            first_name,
+            last_name,
             child.dob,
             child.gender,
             child.age,
@@ -91,15 +196,15 @@ def add_child(child: ChildModel):
             child.purok,
             child.weight,
             child.height,
-            child.nutritionalStatus,
+            computed_status,
         )
         cursor.execute(query, values)
         conn.commit()
         child_id = cursor.lastrowid
 
         activity_history.insert(0, {
-            "action": f"Added new child: {child.name}",
-            "data": serialize_model(child),
+            "action": f"Added new child: {combined_name}",
+            "data": {**serialize_model(child), "first_name": first_name, "last_name": last_name, "nutritional_status": computed_status},
             "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         })
 
@@ -107,7 +212,17 @@ def add_child(child: ChildModel):
             "success": True,
             "message": "Child record successfully saved to database!",
             "child_id": child_id,
+            "id": child_id,
+            "data": {
+                "id": child_id,
+                "first_name": first_name,
+                "last_name": last_name,
+                "name": combined_name,
+                "nutritional_status": computed_status,
+            },
         }
+    except HTTPException:
+        raise
     except mysql.connector.Error as err:
         conn.rollback()
         raise HTTPException(status_code=500, detail=f"Failed to insert child record: {err}")
@@ -121,7 +236,7 @@ def get_children():
     cursor = conn.cursor(dictionary=True)
     try:
         cursor.execute("SELECT * FROM children WHERE is_archived = 0 OR is_archived IS NULL ORDER BY id DESC")
-        records = cursor.fetchall()
+        records = [format_child_record(row) for row in cursor.fetchall()]
         return {"success": True, "data": records}
     except mysql.connector.Error as err:
         raise HTTPException(status_code=500, detail=f"Failed to fetch children records: {err}")
@@ -135,7 +250,7 @@ def get_archived_children():
     cursor = conn.cursor(dictionary=True)
     try:
         cursor.execute("SELECT * FROM children WHERE is_archived = 1 ORDER BY id DESC")
-        result = cursor.fetchall()
+        result = [format_child_record(row) for row in cursor.fetchall()]
         return {"success": True, "data": result}
     except mysql.connector.Error as err:
         raise HTTPException(status_code=500, detail=f"Failed to fetch archived children: {err}")
@@ -176,7 +291,7 @@ def get_fully_immunized_children():
     try:
         query = "SELECT * FROM children WHERE overall_status = 'Fully Immunized' ORDER BY id DESC"
         cursor.execute(query)
-        records = cursor.fetchall()
+        records = [format_child_record(row) for row in cursor.fetchall()]
         return {"success": True, "data": records}
     except mysql.connector.Error as err:
         raise HTTPException(status_code=500, detail=f"Failed to fetch fully immunized children: {err}")
@@ -193,7 +308,9 @@ def get_child_by_id(child_id: int):
         record = cursor.fetchone()
         if not record:
             raise HTTPException(status_code=404, detail="Child not found")
-        return {"success": True, "data": record}
+        return {"success": True, "data": format_child_record(record)}
+    except HTTPException:
+        raise
     except mysql.connector.Error as err:
         raise HTTPException(status_code=500, detail=f"Failed to fetch child: {err}")
     finally:
@@ -205,14 +322,18 @@ def update_child(child_id: int, child: ChildModel):
     conn = get_db_connection()
     cursor = conn.cursor()
     try:
+        last_name, first_name, combined_name = resolve_child_names(child.last_name, child.first_name, child.name)
+        computed_status = compute_nutritional_status_from_age_weight(child.age, child.weight)
+
         query = """
             UPDATE children 
-            SET name = %s, dob = %s, gender = %s, age = %s, guardian = %s, 
+            SET last_name = %s, first_name = %s, dob = %s, gender = %s, age = %s, guardian = %s, 
                 contact = %s, purok = %s, weight = %s, height = %s, nutritional_status = %s
             WHERE id = %s
         """
         values = (
-            child.name,
+            last_name,
+            first_name,
             child.dob,
             child.gender,
             child.age,
@@ -221,19 +342,29 @@ def update_child(child_id: int, child: ChildModel):
             child.purok,
             child.weight,
             child.height,
-            child.nutritionalStatus,
+            computed_status,
             child_id,
         )
         cursor.execute(query, values)
         conn.commit()
 
         activity_history.insert(0, {
-            "action": f"Updated child record: {child.name} (ID: {child_id})",
-            "data": serialize_model(child),
+            "action": f"Updated child record: {combined_name} (ID: {child_id})",
+            "data": {**serialize_model(child), "last_name": last_name, "first_name": first_name, "nutritional_status": computed_status},
             "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         })
 
-        return {"success": True, "message": "Child record successfully updated!"}
+        return {
+            "success": True,
+            "message": "Child record successfully updated!",
+            "data": {
+                "id": child_id,
+                "last_name": last_name,
+                "first_name": first_name,
+                "name": combined_name,
+                "nutritional_status": computed_status,
+            },
+        }
     except mysql.connector.Error as err:
         conn.rollback()
         raise HTTPException(status_code=500, detail=f"Failed to update child record: {err}")
@@ -521,6 +652,8 @@ def archive_schedule(schedule_id: int):
         cursor.close()
         conn.close()
 
+
+
 @app.put("/api/schedules/restore/{schedule_id}")
 def restore_schedule(schedule_id: int):
     conn = get_db_connection()
@@ -606,6 +739,630 @@ def update_vaccine_schedule(schedule_id: int, payload: dict):
     except mysql.connector.Error as err:
         conn.rollback()
         raise HTTPException(status_code=500, detail=f"Failed to update schedule: {err}")
+    finally:
+        cursor.close()
+        conn.close()
+
+
+# ===================================================================
+#  for LOGIN
+# ===================================================================
+
+class RegisterRequest(BaseModel):
+    lastName: str
+    firstName: str
+    username: str
+    email: str
+    password: str
+
+
+class WeightHistoryCreateRequest(BaseModel):
+    weight: float
+    height: Optional[float] = None
+    nutritional_status: Optional[str] = None
+
+class RoleUpdateRequest(BaseModel):
+    role: str  # "Admin" or "User"
+    adminPassword: Optional[str] = None
+
+
+class LoginRequest(BaseModel):
+    username: Optional[str] = None
+    identifier: Optional[str] = None
+    password: str
+
+
+@app.post("/api/auth/register")
+def register_user(req: RegisterRequest):
+    last_name = req.lastName.strip()
+    first_name = req.firstName.strip()
+    username = req.username.strip()
+    email = req.email.strip().lower()
+    password = req.password
+
+    if not last_name or not first_name or not username or not email or not password:
+        raise HTTPException(status_code=400, detail="All fields are required.")
+
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    try:
+        cursor.execute(
+            "SELECT id FROM users WHERE LOWER(username) = LOWER(%s) OR LOWER(email) = LOWER(%s)",
+            (username, email),
+        )
+        if cursor.fetchone():
+            return {"success": False, "message": "Username or email is already registered."}
+
+        cursor.execute("SELECT COUNT(*) AS total_users FROM users")
+        count_row = cursor.fetchone()
+        total_users = int(count_row["total_users"]) if count_row else 0
+        assigned_role = "Admin" if total_users == 0 else "User"
+
+        insert_query = """
+            INSERT INTO users (last_name, first_name, username, email, password, role, is_active)
+            VALUES (%s, %s, %s, %s, %s, %s, 1)
+        """
+        cursor.execute(insert_query, (last_name, first_name, username, email, password, assigned_role))
+        conn.commit()
+        user_id = cursor.lastrowid
+
+        activity_history.insert(0, {
+            "action": f"Registered user '{username}' with role '{assigned_role}'",
+            "data": {"user_id": user_id, "username": username, "role": assigned_role},
+            "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        })
+
+        return {
+            "success": True,
+            "message": f"Account created successfully as {assigned_role}!",
+            "data": {
+                "id": user_id,
+                "lastName": last_name,
+                "firstName": first_name,
+                "username": username,
+                "email": email,
+                "role": assigned_role,
+            },
+        }
+    except mysql.connector.Error as err:
+        conn.rollback()
+        raise HTTPException(status_code=500, detail=f"Failed to register user: {err}")
+    finally:
+        cursor.close()
+        conn.close()
+
+
+@app.post("/api/auth/login")
+def login_user(req: LoginRequest):
+    login_key = (req.username or req.identifier or "").strip()
+    if not login_key or not req.password:
+        raise HTTPException(status_code=400, detail="Username and password are required.")
+
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    try:
+        cursor.execute(
+            "SELECT * FROM users WHERE username = %s AND password = %s LIMIT 1",
+            (login_key, req.password),
+        )
+        user = cursor.fetchone()
+        if not user:
+            return {"success": False, "message": "Invalid username or password."}
+
+        if user.get("is_active") != 1:
+            return {"success": False, "message": "Account is inactive. Please contact an administrator."}
+
+        return {
+            "success": True,
+            "message": "Login successful!",
+            "user": {
+                "id": user["id"],
+                "lastName": user["last_name"],
+                "firstName": user["first_name"],
+                "username": user["username"],
+                "email": user["email"],
+                "role": user["role"],
+            },
+        }
+    except mysql.connector.Error as err:
+        raise HTTPException(status_code=500, detail=f"Login failed: {err}")
+    finally:
+        cursor.close()
+        conn.close()
+
+
+def get_primary_admin_id(cursor) -> Optional[int]:
+    cursor.execute("SELECT id FROM users WHERE LOWER(role) = 'admin' AND is_active = 1 ORDER BY id ASC LIMIT 1")
+    row = cursor.fetchone()
+    return int(row["id"]) if row else None
+
+
+def require_primary_admin_user(cursor, admin_user_id: Optional[int]):
+    if not admin_user_id:
+        raise HTTPException(status_code=401, detail="Authentication required.")
+    cursor.execute("SELECT id, role, is_active FROM users WHERE id = %s", (admin_user_id,))
+    caller = cursor.fetchone()
+    if not caller or caller.get("is_active") != 1:
+        raise HTTPException(status_code=401, detail="Account inactive or not found.")
+    if str(caller.get("role", "")).lower() != "admin":
+        raise HTTPException(status_code=403, detail="Access denied: Admin privilege required.")
+
+    primary_admin_id = get_primary_admin_id(cursor)
+    if primary_admin_id is None or int(caller["id"]) != primary_admin_id:
+        raise HTTPException(status_code=403, detail="Access denied: Only the original admin can manage user roles.")
+    return caller
+
+
+@app.get("/api/users")
+def list_users(x_user_id: Optional[int] = Header(default=None, alias="X-User-Id")):
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    try:
+        require_primary_admin_user(cursor, x_user_id)
+        cursor.execute(
+            "SELECT id, last_name, first_name, username, email, role, is_active, created_at FROM users ORDER BY id ASC"
+        )
+        users = cursor.fetchall()
+        return {"success": True, "data": users}
+    except HTTPException:
+        raise
+    except mysql.connector.Error as err:
+        raise HTTPException(status_code=500, detail=f"Failed to fetch users: {err}")
+    finally:
+        cursor.close()
+        conn.close()
+
+
+@app.put("/api/users/{user_id}/role")
+def update_user_role(
+    user_id: int,
+    req: RoleUpdateRequest,
+    x_user_id: Optional[int] = Header(default=None, alias="X-User-Id"),
+):
+    target_role = req.role.strip().capitalize()
+    if target_role not in ("Admin", "User"):
+        raise HTTPException(status_code=400, detail="Role must be either 'Admin' or 'User'.")
+
+    if not req.adminPassword:
+        raise HTTPException(status_code=400, detail="Admin password is required for confirmation.")
+
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    try:
+        caller = require_primary_admin_user(cursor, x_user_id)
+
+        cursor.execute("SELECT password FROM users WHERE id = %s LIMIT 1", (caller["id"],))
+        caller_creds = cursor.fetchone()
+        if not caller_creds or str(caller_creds.get("password", "")) != req.adminPassword:
+            raise HTTPException(status_code=401, detail="Incorrect admin password.")
+
+        if caller["id"] == user_id and target_role != "Admin":
+            raise HTTPException(status_code=400, detail="You cannot revoke your own original admin privilege.")
+
+        cursor.execute("SELECT id, username, role FROM users WHERE id = %s", (user_id,))
+        target_user = cursor.fetchone()
+        if not target_user:
+            raise HTTPException(status_code=404, detail="Target user not found.")
+
+        cursor.execute("UPDATE users SET role = %s WHERE id = %s", (target_role, user_id))
+        conn.commit()
+
+        action_label = "Promoted" if target_role == "Admin" else "Revoked Admin role for"
+        activity_history.insert(0, {
+            "action": f"Original Admin ID {caller['id']} {action_label} user '{target_user['username']}' (ID {user_id}) -> '{target_role}'",
+            "data": {"target_user_id": user_id, "new_role": target_role, "by_admin_id": caller["id"]},
+            "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        })
+
+        return {
+            "success": True,
+            "message": f"User '{target_user['username']}' role updated to {target_role}.",
+            "data": {"id": user_id, "role": target_role},
+        }
+    except HTTPException:
+        conn.rollback()
+        raise
+    except mysql.connector.Error as err:
+        conn.rollback()
+        raise HTTPException(status_code=500, detail=f"Failed to update user role: {err}")
+    finally:
+        cursor.close()
+        conn.close()
+
+
+# ====================================================================
+# child-weight-history
+# ====================================================================
+
+def record_child_weight_history(cursor, child_id: int, weight: float, height: Optional[float] = None, nutritional_status: Optional[str] = None):
+    cursor.execute(
+        """
+        INSERT INTO child_weight_history (child_id, weight, height, nutritional_status)
+        VALUES (%s, %s, %s, %s)
+        """,
+        (child_id, weight, height, nutritional_status),
+    )
+
+
+@app.get("/api/children/{child_id}/weight-history")
+def get_child_weight_history(child_id: int):
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    try:
+        cursor.execute(
+            """
+            SELECT id, child_id, weight, height, nutritional_status, recorded_at
+            FROM child_weight_history
+            WHERE child_id = %s
+            ORDER BY recorded_at ASC, id ASC
+            """,
+            (child_id,),
+        )
+        rows = cursor.fetchall()
+        history = []
+        for row in rows:
+            history.append({
+                "id": row["id"],
+                "child_id": row["child_id"],
+                "weight": float(row["weight"]) if row["weight"] is not None else 0.0,
+                "height": float(row["height"]) if row["height"] is not None else None,
+                "nutritional_status": row.get("nutritional_status") or "",
+                "recorded_at": str(row["recorded_at"]) if row["recorded_at"] else "",
+            })
+        return {"success": True, "data": history}
+    except mysql.connector.Error as err:
+        raise HTTPException(status_code=500, detail=f"Failed to fetch weight history: {err}")
+    finally:
+        cursor.close()
+        conn.close()
+
+
+#=================
+# child-history
+#=================
+
+@app.post("/api/children/{child_id}/weight-history")
+def create_child_weight_history(child_id: int, req: WeightHistoryCreateRequest):
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    try:
+        cursor.execute("SELECT id, age, nutritional_status FROM children WHERE id = %s", (child_id,))
+        child_row = cursor.fetchone()
+        if not child_row:
+            raise HTTPException(status_code=404, detail="Child not found.")
+
+        computed_status = req.nutritional_status or compute_nutritional_status_from_age_weight(
+            child_row.get("age"),
+            req.weight,
+        )
+
+        cursor.execute(
+            """
+            INSERT INTO child_weight_history (child_id, weight, height, nutritional_status)
+            VALUES (%s, %s, %s, %s)
+            """,
+            (child_id, req.weight, req.height, computed_status),
+        )
+        conn.commit()
+        new_id = cursor.lastrowid
+        return {
+            "success": True,
+            "message": "Weight history recorded.",
+            "data": {
+                "id": new_id,
+                "child_id": child_id,
+                "weight": req.weight,
+                "nutritional_status": computed_status,
+            },
+        }
+    except HTTPException:
+        conn.rollback()
+        raise
+    except mysql.connector.Error as err:
+        conn.rollback()
+        raise HTTPException(status_code=500, detail=f"Failed to save weight history: {err}")
+    finally:
+        cursor.close()
+        conn.close()
+
+
+#====================================
+# COMPUTATION OF NUTRITIONAL STATUS:
+#====================================
+
+def compute_nutritional_status_from_age_weight(age_years_val, weight_val) -> str:
+    try:
+        age_years = float(age_years_val)
+        weight = float(weight_val)
+    except (TypeError, ValueError):
+        return "Normal"
+
+    if age_years <= 0 or weight <= 0:
+        return "Normal"
+
+    clamped_years = min(max(age_years, 1.0), 12.0)
+    age_months = clamped_years * 12.0
+
+    if age_months <= 12:
+        expected_weight = 3.3 + age_months * 0.55
+    elif age_months <= 60:
+        expected_weight = 9.6 + (age_months - 12) * 0.18
+    else:
+        expected_weight = 18.24 + (age_months - 60) * 0.25
+
+    ratio = weight / expected_weight if expected_weight > 0 else 1.0
+
+    if ratio < 0.7:
+        return "Severely Underweight"
+    if ratio < 0.85:
+        return "Underweight"
+    if ratio > 1.2:
+        return "Overweight"
+    return "Normal"
+
+
+#=====================
+# USER ENDPOINTS
+#=====================
+
+@app.get("/api/user/home")
+def get_user_home(user_id: int = Query(...)):
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    try:
+        cursor.execute(
+            "SELECT id, first_name, last_name, username, email, role FROM users WHERE id = %s LIMIT 1",
+            (user_id,),
+        )
+        user_row = cursor.fetchone()
+        if not user_row:
+            raise HTTPException(status_code=404, detail="User not found")
+
+        user_first = " ".join(str(user_row.get("first_name") or "").strip().split())
+        user_last = " ".join(str(user_row.get("last_name") or "").strip().split())
+        username = str(user_row.get("username") or "").strip()
+        full_name = f"{user_first} {user_last}".strip() or username
+
+        user_payload = {
+            "id": int(user_row["id"]),
+            "username": username,
+            "first_name": user_first,
+            "last_name": user_last,
+            "full_name": full_name,
+            "role": user_row.get("role"),
+        }
+
+        children_rows = []
+        has_user_id_col = _table_has_column(cursor, "children", "user_id")
+
+        if has_user_id_col:
+            cursor.execute(
+                """
+                SELECT * FROM children
+                WHERE (is_archived = 0 OR is_archived IS NULL)
+                  AND (
+                    user_id = %s
+                    OR (
+                      user_id IS NULL
+                      AND (
+                        (%s != '' AND %s != ''
+                         AND LOWER(TRIM(first_name)) = LOWER(%s)
+                         AND LOWER(TRIM(last_name)) = LOWER(%s))
+                        OR (%s != '' AND LOWER(TRIM(guardian)) = LOWER(%s))
+                      )
+                    )
+                  )
+                ORDER BY id DESC
+                """,
+                (user_id, user_first, user_last, user_first, user_last, full_name, full_name),
+            )
+            raw_children = cursor.fetchall()
+
+            unlinked_ids = [int(r["id"]) for r in raw_children if r.get("user_id") is None]
+            if unlinked_ids:
+                placeholders_upd = ", ".join(["%s"] * len(unlinked_ids))
+                cursor.execute(
+                    f"UPDATE children SET user_id = %s WHERE id IN ({placeholders_upd})",
+                    tuple([user_id] + unlinked_ids),
+                )
+                conn.commit()
+                for r in raw_children:
+                    if int(r["id"]) in unlinked_ids:
+                        r["user_id"] = user_id
+
+            children_rows = [format_child_record(r) for r in raw_children]
+        else:
+            if user_first and user_last:
+                cursor.execute(
+                    """
+                    SELECT * FROM children
+                    WHERE (is_archived = 0 OR is_archived IS NULL)
+                      AND LOWER(TRIM(first_name)) = LOWER(%s)
+                      AND LOWER(TRIM(last_name)) = LOWER(%s)
+                    ORDER BY id DESC
+                    """,
+                    (user_first, user_last),
+                )
+                children_rows = [format_child_record(r) for r in cursor.fetchall()]
+
+        formatted_children = []
+        child_ids = []
+        for c in children_rows:
+            cid = int(c["id"])
+            child_ids.append(cid)
+
+            cursor.execute(
+                "SELECT status FROM child_vaccinations WHERE child_id = %s",
+                (cid,),
+            )
+            vac_rows = cursor.fetchall()
+            total_vac = len(vac_rows)
+            done_vac = sum(
+                1 for v in vac_rows if str(v.get("status") or "").strip().lower() in ("given", "completed", "done")
+            )
+
+            age_val = c.get("age")
+            age_label = f"{age_val} years old" if age_val is not None else ""
+
+            formatted_children.append(
+                {
+                    "id": cid,
+                    "user_id": int(c.get("user_id") or user_id),
+                    "name": c.get("name") or "",
+                    "purok": c.get("purok") or "Purok 1",
+                    "ageLabel": age_label,
+                    "feedingStatus": c.get("nutritional_status") or "Not Enrolled",
+                    "completedVaccines": done_vac,
+                    "totalVaccines": total_vac,
+                }
+            )
+
+        weight_history = []
+        vaccines = []
+        feedings = []
+
+        if child_ids:
+            placeholders = ", ".join(["%s"] * len(child_ids))
+
+            cursor.execute(
+                f"""
+                SELECT id, child_id, weight, height, nutritional_status, recorded_at
+                FROM child_weight_history
+                WHERE child_id IN ({placeholders})
+                ORDER BY recorded_at ASC, id ASC
+                """,
+                tuple(child_ids),
+            )
+            for wh in cursor.fetchall():
+                weight_history.append(
+                    {
+                        "id": wh.get("id"),
+                        "childId": wh.get("child_id"),
+                        "weight": float(wh.get("weight") or 0),
+                        "recorded_at": str(wh.get("recorded_at") or ""),
+                        "nutritional_status": wh.get("nutritional_status") or "Recorded",
+                    }
+                )
+
+            cursor.execute(
+                f"""
+                SELECT id, child_id, vaccine_name, date_given, status
+                FROM child_vaccinations
+                WHERE child_id IN ({placeholders})
+                ORDER BY id ASC
+                """,
+                tuple(child_ids),
+            )
+            for vr in cursor.fetchall():
+                st = str(vr.get("status") or "").strip().lower()
+                vaccines.append(
+                    {
+                        "id": vr.get("id"),
+                        "childId": vr.get("child_id"),
+                        "vaccineName": vr.get("vaccine_name") or "",
+                        "completed": st in ("given", "completed", "done"),
+                        "dateGiven": str(vr.get("date_given") or ""),
+                    }
+                )
+
+            cursor.execute(
+                f"""
+                SELECT id, child_id, vaccine_name, sched_date, remarks, status
+                FROM vaccine_schedules
+                WHERE child_id IN ({placeholders})
+                  AND (is_archived = 0 OR is_archived IS NULL)
+                ORDER BY sched_date DESC, id DESC
+                """,
+                tuple(child_ids),
+            )
+            for fs in cursor.fetchall():
+                feedings.append(
+                    {
+                        "id": fs.get("id"),
+                        "childId": fs.get("child_id"),
+                        "title": fs.get("vaccine_name") or "Health Schedule",
+                        "detail": fs.get("remarks") or "",
+                        "date": str(fs.get("sched_date") or ""),
+                        "status": fs.get("status") or "Scheduled",
+                    }
+                )
+
+        requests_list = []
+        try:
+            _ensure_user_requests_table(cursor)
+            cursor.execute(
+                """
+                SELECT id, request_type, message, status, created_at
+                FROM user_requests
+                WHERE user_id = %s
+                ORDER BY id DESC
+                """,
+                (user_id,),
+            )
+            for req in cursor.fetchall():
+                requests_list.append(
+                    {
+                        "id": req.get("id"),
+                        "request_type": req.get("request_type") or "general_request",
+                        "message": req.get("message") or "",
+                        "status": req.get("status") or "Pending",
+                        "created_at": str(req.get("created_at") or ""),
+                    }
+                )
+        except mysql.connector.Error:
+            requests_list = []
+
+        return {
+            "success": True,
+            "user": user_payload,
+            "children": formatted_children,
+            "weight_history": weight_history,
+            "vaccines": vaccines,
+            "feedings": feedings,
+            "requests": requests_list,
+        }
+    except HTTPException:
+        raise
+    except mysql.connector.Error as err:
+        raise HTTPException(status_code=500, detail=f"Failed to load user home data: {err}")
+    finally:
+        cursor.close()
+        conn.close()
+
+
+@app.post("/api/user/requests")
+def create_user_request(req: UserRequestCreate):
+    cleaned_msg = (req.message or "").strip()
+    if not req.user_id or not cleaned_msg:
+        raise HTTPException(status_code=400, detail="user_id and message are required.")
+
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    try:
+        _ensure_user_requests_table(cursor)
+        cursor.execute(
+            """
+            INSERT INTO user_requests (user_id, child_id, schedule_id, request_type, message, status)
+            VALUES (%s, %s, %s, %s, %s, 'Pending')
+            """,
+            (
+                req.user_id,
+                req.child_id,
+                req.schedule_id,
+                req.request_type or "general_request",
+                cleaned_msg,
+            ),
+        )
+        conn.commit()
+        req_id = cursor.lastrowid
+        return {
+            "success": True,
+            "id": req_id,
+            "message": "Request sent to the Barangay Health Station.",
+        }
+    except mysql.connector.Error as err:
+        conn.rollback()
+        raise HTTPException(status_code=500, detail=f"Failed to submit request: {err}")
     finally:
         cursor.close()
         conn.close()

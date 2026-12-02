@@ -75,7 +75,7 @@
     .child-card-item {
       --background: #ffffff;
       --padding-start: 12px;
-      --padding-end: 12px;
+      --padding-end: 6px;
       padding: 0.5rem 0;
 
       .child-card-content {
@@ -102,6 +102,7 @@
 
         .child-details {
           flex: 1;
+          min-width: 0;
 
           h3 {
             font-size: 0.95rem;
@@ -122,17 +123,130 @@
         }
 
         .status-container {
+          display: flex;
+          align-items: center;
+          gap: 2px;
+          flex-shrink: 0;
+
           ion-badge {
             font-size: 0.65rem;
-            padding: 6px 10px;
+            padding: 6px 8px;
             border-radius: 6px;
-            min-width: 135px;           
-            text-align: center;         
+            width: 122px;
+            min-width: 122px;
+            text-align: center;
             display: inline-block;
             font-weight: 600;
+            white-space: nowrap;
+          }
+
+          .more-btn {
+            margin: 0;
+            --padding-start: 4px;
+            --padding-end: 4px;
+            height: 32px;
+            width: 28px;
           }
         }
       }
     }
+  }
+}
+
+.history-status-badge {
+  font-size: 0.65rem;
+  padding: 6px 8px;
+  border-radius: 6px;
+  width: 126px;
+  min-width: 126px;
+  max-width: 126px;
+  text-align: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.history-modal-content {
+  --overflow: hidden;
+  height: 100%;
+}
+
+.history-layout {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
+.history-top-fixed {
+  flex-shrink: 0;
+
+  .latest-weight-label {
+    margin-top: 0;
+    margin-bottom: 8px;
+    font-size: 0.85rem;
+    color: #475569;
+  }
+
+  .weight-graph-box {
+    background: #1a1d1f;
+    border: 1px solid #2b3036;
+    border-radius: 12px;
+    padding: 10px;
+    margin-bottom: 12px;
+  }
+}
+
+.history-list-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 12px;
+}
+
+
+/*
+=============================================================
+  row-action-pop-hover
+===============================================================
+*/
+
+.row-action-popover {
+  --width: 150px;       /* Lapad ng popover window */
+  --min-width: 130px;
+  --max-width: 180px;
+}
+
+.row-action-content {
+  --background: #ffffff;
+  --padding-start: 4px;
+  --padding-end: 4px;
+  --padding-top: 4px;
+  --padding-bottom: 4px;
+}
+
+.row-action-list {
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.row-action-btn {
+  --min-height: 23px;    /* Laki / taas ng bawat button */
+  --height: 23px;
+  margin: 4px;
+  --padding-start: 10px;
+  --padding-end: 10px;
+  --inner-padding-end: 6px;
+  border-radius: 8px;
+  font-size: 0.70rem;     /* Laki ng text ("History" / "Delete") */
+  font-weight: 500;
+
+  ion-icon {
+    font-size: 16px;     /* Laki ng clock at trash icons */
+    margin-inline-end: 8px;
   }
 }

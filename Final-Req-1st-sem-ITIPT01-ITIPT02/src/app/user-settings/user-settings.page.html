@@ -1,0 +1,83 @@
+<ion-header class="ion-no-border">
+  <ion-toolbar class="nb-toolbar">
+    <ion-buttons slot="start">
+      <ion-button routerLink="/home" aria-label="Back to Home">
+        <ion-icon slot="icon-only" name="arrow-back-outline"></ion-icon>
+      </ion-button>
+    </ion-buttons>
+    <ion-title>Settings</ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content class="nb-content">
+  <div class="page-container">
+    <!-- User Profile Card -->
+    <div class="profile-card accent-blue">
+      <ion-icon name="person-circle-outline" class="profile-avatar"></ion-icon>
+      <div class="profile-info">
+        <div class="profile-name">{{ username }}</div>
+        <div class="profile-email">{{ email }}</div>
+        <span class="role-badge">{{ roleLabel }}</span>
+      </div>
+    </div>
+
+    <!-- Preferences Section -->
+    <div class="section-label">PREFERENCES</div>
+    <div class="settings-card">
+      <div class="setting-row">
+        <div class="setting-left">
+          <ion-icon name="moon-outline" class="setting-icon"></ion-icon>
+          <div>
+            <div class="setting-title">Dark Mode</div>
+            <div class="setting-desc">Adjust display appearance on this device</div>
+          </div>
+        </div>
+        <ion-toggle
+          [checked]="darkMode"
+          (ionChange)="onToggleDarkMode($event)"
+          aria-label="Toggle Dark Mode"
+        ></ion-toggle>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="setting-row clickable" (click)="openSupportInfo()">
+        <div class="setting-left">
+          <ion-icon name="help-circle-outline" class="setting-icon"></ion-icon>
+          <div>
+            <div class="setting-title">BHS Assistance</div>
+            <div class="setting-desc">View &amp; request access only for linked records</div>
+          </div>
+        </div>
+        <ion-icon name="chevron-forward-outline" class="chevron-icon"></ion-icon>
+      </div>
+    </div>
+
+    <!-- About Section -->
+    <div class="section-label">ABOUT NUTRIBANTAY</div>
+    <div class="settings-card accent-green">
+      <div class="about-header">
+        <ion-icon name="shield-checkmark-outline" class="about-icon"></ion-icon>
+        <div class="about-title">NutriBantay System</div>
+      </div>
+      <p class="about-text">
+        Barangay Health Station Immunization &amp; Feeding Program Tracker for viewing child records and submitting requests.
+      </p>
+      <span class="version-pill">Version 1.0.0 (User View)</span>
+    </div>
+
+    <!-- Bottom Logout Action -->
+    <div class="logout-container">
+      <ion-button
+        expand="block"
+        shape="round"
+        color="danger"
+        class="logout-btn"
+        (click)="confirmLogout()"
+      >
+        <ion-icon name="log-out-outline" slot="start"></ion-icon>
+        Logout
+      </ion-button>
+    </div>
+  </div>
+</ion-content>

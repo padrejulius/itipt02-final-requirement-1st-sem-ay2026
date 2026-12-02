@@ -10,15 +10,28 @@
 <ion-content class="ion-padding add-child-content">
   <div class="form-wrapper">
     <form #childForm="ngForm" (ngSubmit)="saveChild(childForm)">
-      
-      <!-- Full Name of Child -->
+
+      <!-- Last Name of Child -->
       <ion-item class="rounded-item ion-margin-bottom">
-        <ion-input 
-          label="Full Name of Child" 
-          labelPlacement="floating" 
-          [ngModel]="child().name"
-          (ngModelChange)="updateChildField('name', $event)"
-          name="name" 
+        <ion-input
+          label="Last Name"
+          labelPlacement="floating"
+          [ngModel]="child().last_name"
+          (ngModelChange)="updateChildField('last_name', $event)"
+          name="last_name"
+          [disabled]="isViewMode()"
+          required>
+        </ion-input>
+      </ion-item>
+
+      <!-- First Name of Child -->
+      <ion-item class="rounded-item ion-margin-bottom">
+        <ion-input
+          label="First Name"
+          labelPlacement="floating"
+          [ngModel]="child().first_name"
+          (ngModelChange)="updateChildField('first_name', $event)"
+          name="first_name"
           [disabled]="isViewMode()"
           required>
         </ion-input>
@@ -26,13 +39,13 @@
 
       <!-- Date of Birth -->
       <ion-item class="rounded-item ion-margin-bottom">
-        <ion-input 
-          type="date" 
-          label="Date of Birth" 
-          labelPlacement="floating" 
+        <ion-input
+          type="date"
+          label="Date of Birth"
+          labelPlacement="floating"
           [ngModel]="child().dob"
           (ngModelChange)="updateChildField('dob', $event)"
-          name="dob" 
+          name="dob"
           [disabled]="isViewMode()"
           required>
         </ion-input>
@@ -40,12 +53,12 @@
 
       <!-- Gender Selection -->
       <ion-item class="rounded-item ion-margin-bottom">
-        <ion-select 
-          label="Gender" 
-          labelPlacement="floating" 
+        <ion-select
+          label="Gender"
+          labelPlacement="floating"
           [ngModel]="child().gender"
           (ngModelChange)="updateChildField('gender', $event)"
-          name="gender" 
+          name="gender"
           [disabled]="isViewMode()"
           required>
           <ion-select-option value="Male">Male</ion-select-option>
@@ -53,16 +66,17 @@
         </ion-select>
       </ion-item>
 
+      <!-- Age (Auto-filled from Date of Birth) -->
       <ion-item class="rounded-item ion-margin-bottom">
-        <ion-input 
-          type="number" 
-          label="Age (years)" 
-          labelPlacement="floating" 
-          min="1"
+        <ion-input
+          type="number"
+          label="Age (years)"
+          labelPlacement="floating"
+          min="0"
           max="12"
           [ngModel]="child().age"
           (ngModelChange)="updateChildField('age', $event)"
-          name="age" 
+          name="age"
           [disabled]="isViewMode()"
           required>
         </ion-input>
@@ -70,12 +84,12 @@
 
       <!-- Parent / Guardian Name -->
       <ion-item class="rounded-item ion-margin-bottom">
-        <ion-input 
-          label="Parent / Guardian Name" 
-          labelPlacement="floating" 
+        <ion-input
+          label="Parent / Guardian Name"
+          labelPlacement="floating"
           [ngModel]="child().guardian"
           (ngModelChange)="updateChildField('guardian', $event)"
-          name="guardian" 
+          name="guardian"
           [disabled]="isViewMode()"
           required>
         </ion-input>
@@ -83,13 +97,13 @@
 
       <!-- Contact Number -->
       <ion-item class="rounded-item ion-margin-bottom">
-        <ion-input 
-          type="tel" 
-          label="Contact Number" 
-          labelPlacement="floating" 
+        <ion-input
+          type="tel"
+          label="Contact Number"
+          labelPlacement="floating"
           [ngModel]="child().contact"
           (ngModelChange)="updateChildField('contact', $event)"
-          name="contact" 
+          name="contact"
           placeholder="09XXXXXXXXX"
           [disabled]="isViewMode()"
           required>
@@ -98,12 +112,12 @@
 
       <!-- Assigned Purok -->
       <ion-item class="rounded-item ion-margin-bottom">
-        <ion-select 
-          label="Assigned Purok" 
-          labelPlacement="floating" 
+        <ion-select
+          label="Assigned Purok"
+          labelPlacement="floating"
           [ngModel]="child().purok"
           (ngModelChange)="updateChildField('purok', $event)"
-          name="purok" 
+          name="purok"
           [disabled]="isViewMode()"
           required>
           <ion-select-option value="Purok 1">Purok 1</ion-select-option>
@@ -118,13 +132,13 @@
 
       <!-- Weight (kg) -->
       <ion-item class="rounded-item ion-margin-bottom">
-        <ion-input 
-          type="number" 
-          label="Weight (kg)" 
-          labelPlacement="floating" 
+        <ion-input
+          type="number"
+          label="Weight (kg)"
+          labelPlacement="floating"
           [ngModel]="child().weight"
           (ngModelChange)="updateChildField('weight', $event)"
-          name="weight" 
+          name="weight"
           [disabled]="isViewMode()"
           required>
         </ion-input>
@@ -132,32 +146,16 @@
 
       <!-- Height (cm) -->
       <ion-item class="rounded-item ion-margin-bottom">
-        <ion-input 
-          type="number" 
-          label="Height (cm)" 
-          labelPlacement="floating" 
+        <ion-input
+          type="number"
+          label="Height (cm)"
+          labelPlacement="floating"
           [ngModel]="child().height"
           (ngModelChange)="updateChildField('height', $event)"
-          name="height" 
+          name="height"
           [disabled]="isViewMode()"
           required>
         </ion-input>
-      </ion-item>
-
-      <ion-item class="rounded-item ion-margin-bottom" style="pointer-events: none; opacity: 1;">
-        <ion-select 
-          label="Nutritional Status" 
-          labelPlacement="floating" 
-          [ngModel]="child().nutritionalStatus"
-          (ngModelChange)="updateChildField('nutritionalStatus', $event)"
-          name="nutritionalStatus"
-          style="--color: #111827; opacity: 1;"
-          required>
-          <ion-select-option value="Normal">Normal</ion-select-option>
-          <ion-select-option value="Underweight">Underweight</ion-select-option>
-          <ion-select-option value="Severely Underweight">Severely Underweight</ion-select-option>
-          <ion-select-option value="Overweight">Overweight</ion-select-option>
-        </ion-select>
       </ion-item>
 
       <!-- Save Button -->

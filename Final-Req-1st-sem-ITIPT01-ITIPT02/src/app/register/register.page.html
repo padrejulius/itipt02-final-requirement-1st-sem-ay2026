@@ -14,11 +14,22 @@
     <form (ngSubmit)="onRegister()" class="register-form">
       <div class="input-group">
         <ion-input
-          [ngModel]="registrationData().fullName"
-          (ngModelChange)="updateField('fullName', $event)"
-          name="fullName"
+          [ngModel]="registrationData().lastName"
+          (ngModelChange)="updateField('lastName', $event)"
+          name="lastName"
           class="custom-input"
-          label="Full Name"
+          label="Last Name"
+          label-placement="floating"
+          fill="solid"
+          required>
+        </ion-input>
+
+        <ion-input
+          [ngModel]="registrationData().firstName"
+          (ngModelChange)="updateField('firstName', $event)"
+          name="firstName"
+          class="custom-input"
+          label="First Name"
           label-placement="floating"
           fill="solid"
           required>
@@ -29,7 +40,19 @@
           (ngModelChange)="updateField('username', $event)"
           name="username"
           class="custom-input"
-          label="Email or Username"
+          label="Username"
+          label-placement="floating"
+          fill="solid"
+          required>
+        </ion-input>
+
+        <ion-input
+          [ngModel]="registrationData().email"
+          (ngModelChange)="updateField('email', $event)"
+          name="email"
+          class="custom-input"
+          type="email"
+          label="Email"
           label-placement="floating"
           fill="solid"
           required>
@@ -66,7 +89,7 @@
           Sign Up
         </ion-button>
         <ion-button type="button" expand="block" shape="round" fill="clear" color="medium" (click)="onCancel()" class="cancel-btn">
-          Cancel / Back to Login
+          Cancel
         </ion-button>
       </div>
     </form>

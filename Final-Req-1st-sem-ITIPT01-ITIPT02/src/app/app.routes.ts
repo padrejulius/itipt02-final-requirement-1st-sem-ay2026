@@ -11,6 +11,10 @@ export const routes: Routes = [
     pathMatch: 'full',
   },
   {
+    path: 'home',
+    loadComponent: () => import('./user-home/user-home.page').then((m) => m.UserHomePage),
+  },
+  {
     path: 'register',
     loadComponent: () => import('./register/register.page').then((m) => m.RegisterPage),
   },
@@ -57,5 +61,13 @@ export const routes: Routes = [
   {
     path: 'feeding-list',
     loadComponent: () => import('./feeding-list/feeding-list.page').then((m) => m.FeedingListPage),
+  },
+  {
+    path: 'user-home',
+    loadComponent: () => import('./user-home/user-home.page').then((m) => m.UserHomePage),
+  },
+  {
+    path: 'user-settings',
+    loadComponent: () => import('./user-settings/user-settings.page').then((m) => m.UserSettingsPage),
   },
 ];

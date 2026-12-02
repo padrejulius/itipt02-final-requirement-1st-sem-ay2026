@@ -44,16 +44,10 @@
 <ion-content class="ion-padding directory-background">
   <div class="directory-wrapper">
     
-    <!-- Children Sliding List -->
+    <!-- Children List -->
     <ion-list lines="none" class="sliding-list">
-      <ion-item-sliding *ngFor="let child of filteredChildren()" class="sliding-item-wrapper">
-        <ion-item class="child-card-item" 
-                  (click)="onItemClick(child)"
-                  (mousedown)="startLongPress(child)"
-                  (mouseup)="cancelLongPress()"
-                  (mouseleave)="cancelLongPress()"
-                  (touchstart)="startLongPress(child)"
-                  (touchend)="cancelLongPress()">
+      <div *ngFor="let child of filteredChildren()" class="sliding-item-wrapper">
+        <ion-item class="child-card-item" (click)="onItemClick(child)">
           <div class="child-card-content">
             <div class="child-avatar">
               <ion-icon name="person-outline" color="success"></ion-icon>
@@ -67,23 +61,149 @@
               <ion-badge [color]="getStatusBadgeColor(child.nutritionalStatus)">
                 {{ child.nutritionalStatus }}
               </ion-badge>
+              <ion-button
+                fill="clear"
+                size="small"
+                color="medium"
+                class="more-btn"
+                (click)="openRowMenu($event, child)">
+                <ion-icon slot="icon-only" name="ellipsis-vertical"></ion-icon>
+              </ion-button>
             </div>
           </div>
         </ion-item>
-
-        <!-- Sliding Options (Edit & Delete) -->
-        <ion-item-options side="end">
-          <ion-item-option color="primary" (click)="editChild(child)">
-            <ion-icon slot="icon-only" name="create-outline"></ion-icon>
-          </ion-item-option>
-          
-          <ion-item-option color="danger" (click)="confirmDelete(child)">
-            <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
-          </ion-item-option>
-        </ion-item-options>
-
-      </ion-item-sliding>
+      </div>
     </ion-list>
 
+    <!-- Small Popover Window for History & Delete -->
+    <ion-popover
+      class="row-action-popover"
+      [isOpen]="isMenuOpen()"
+      [event]="menuEvent()"
+      (didDismiss)="closeRowMenu()"
+      showBackdrop="true">
+      <ng-template>
+        <ion-content class="row-action-content">
+          <ion-list lines="none" class="row-action-list">
+            <ion-item button detail="false" class="row-action-btn" (click)="viewChildHistory(selectedChild())">
+              <ion-icon slot="start" name="time-outline" color="primary"></ion-icon>
+              <ion-label>History</ion-label>
+            </ion-item>
+            <ion-item button detail="false" class="row-action-btn" (click)="deleteFromMenu(selectedChild())">
+              <ion-icon slot="start" name="trash-outline" color="danger"></ion-icon>
+              <ion-label color="danger">Delete</ion-label>
+            </ion-item>
+          </ion-list>
+        </ion-content>
+      </ng-template>
+    </ion-popover>
+
   </div>
+
+  <!-- Weight History Modal with Graph -->
+  <ion-modal
+    [isOpen]="isHistoryModalOpen()"
+    (didDismiss)="closeHistoryModal()">
+    <ng-template>
+      <ion-header>
+        <ion-toolbar color="success">
+          <ion-buttons slot="start">
+            <ion-button (click)="closeHistoryModal(); $event.stopPropagation()">
+              <ion-icon slot="icon-only" name="arrow-back-outline"></ion-icon>
+            </ion-button>
+          </ion-buttons>
+          <ion-title>Weight History - {{ historyChild()?.fullName || '' }}</ion-title>
+        </ion-toolbar>
+      </ion-header>
+
+      <ion-content class="ion-padding history-modal-content">
+        <div *ngIf="weightHistory().length > 0; else noHistoryData" class="history-layout">
+          <!-- Fixed Top Section: Latest Weight + Dark Grid Graph -->
+          <div class="history-top-fixed">
+            <p class="latest-weight-label">
+              <strong>Latest Weight:</strong> {{ weightHistory()[weightHistory().length - 1].weight }} kg
+            </p>
+
+            <!-- Dark Grid + Cyan Area/Line Weight Graph with Bottom Dates -->
+            <div class="weight-graph-box">
+              <svg viewBox="0 0 360 185" style="width: 100%; height: auto; display: block;">
+                <defs>
+                  <linearGradient id="weightAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#17c3e8" stop-opacity="0.32" />
+                    <stop offset="100%" stop-color="#17c3e8" stop-opacity="0.03" />
+                  </linearGradient>
+                </defs>
+
+                <!-- Horizontal & Vertical Grid Lines -->
+                <g stroke="#2a2f35" stroke-width="1">
+                  <line x1="24" y1="22" x2="344" y2="22" />
+                  <line x1="24" y1="54" x2="344" y2="54" />
+                  <line x1="24" y1="86" x2="344" y2="86" />
+                  <line x1="24" y1="118" x2="344" y2="118" />
+                  <line x1="24" y1="151" x2="344" y2="151" />
+
+                  <line x1="24" y1="22" x2="24" y2="151" />
+                  <line x1="88" y1="22" x2="88" y2="151" />
+                  <line x1="152" y1="22" x2="152" y2="151" />
+                  <line x1="216" y1="22" x2="216" y2="151" />
+                  <line x1="280" y1="22" x2="280" y2="151" />
+                  <line x1="344" y1="22" x2="344" y2="151" />
+                </g>
+
+                <!-- Shaded Area Under Line -->
+                <polygon
+                  *ngIf="weightGraphAreaPoints()"
+                  [attr.points]="weightGraphAreaPoints()"
+                  fill="url(#weightAreaGrad)">
+                </polygon>
+
+                <!-- Cyan Progression Line -->
+                <polyline
+                  fill="none"
+                  stroke="#17c3e8"
+                  stroke-width="2"
+                  [attr.points]="weightGraphPoints()">
+                </polyline>
+
+                <!-- Data Points, Weight Labels & Bottom Date Labels -->
+                <g *ngFor="let pt of weightGraphNodes()">
+                  <circle [attr.cx]="pt.x" [attr.cy]="pt.y" r="3.5" fill="#17c3e8"></circle>
+                  <text [attr.x]="pt.x" [attr.y]="pt.y - 7" text-anchor="middle" font-size="9" fill="#e2e8f0">
+                    {{ pt.weight }}kg
+                  </text>
+                  <text [attr.x]="pt.x" y="168" text-anchor="middle" font-size="8.5" fill="#94a3b8">
+                    {{ pt.dateLabel }}
+                  </text>
+                </g>
+              </svg>
+            </div>
+          </div>
+
+          <!-- Scrollable Bottom Section: Weight History List -->
+          <div class="history-list-scroll">
+            <ion-list lines="inset">
+              <ion-item *ngFor="let item of weightHistory()">
+                <ion-label>
+                  <h3><strong>{{ item.weight }} kg</strong></h3>
+                  <p>{{ item.recorded_at }}</p>
+                </ion-label>
+                <ion-badge
+                  slot="end"
+                  class="history-status-badge"
+                  [color]="getStatusBadgeColor(item.nutritional_status)">
+                  {{ item.nutritional_status || 'Recorded' }}
+                </ion-badge>
+              </ion-item>
+            </ion-list>
+          </div>
+        </div>
+
+        <ng-template #noHistoryData>
+          <p style="color: #64748b; font-size: 0.85rem;">
+            No weight history recorded yet. Updating this child's record will save weight history here.
+          </p>
+        </ng-template>
+      </ion-content>
+    </ng-template>
+  </ion-modal>
 </ion-content>

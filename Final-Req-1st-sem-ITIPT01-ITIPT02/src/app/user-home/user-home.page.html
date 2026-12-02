@@ -1,0 +1,266 @@
+<ion-header class="ion-no-border">
+  <ion-toolbar class="nb-toolbar">
+    <ion-title>NutriBantay</ion-title>
+    <ion-buttons slot="end">
+      <ion-button (click)="openRequestModal()" aria-label="Send Request">
+        <ion-icon slot="icon-only" name="add-circle-outline"></ion-icon>
+      </ion-button>
+      <ion-button routerLink="/user-settings" aria-label="Settings">
+        <ion-icon slot="icon-only" name="settings-outline"></ion-icon>
+      </ion-button>
+    </ion-buttons>
+  </ion-toolbar>
+
+  <!-- FIXED TOP SECTION: Child Switcher + Summary + Tabs -->
+  <div class="fixed-top-section">
+    <!-- User's Own Linked Children (only if more than 1 belongs to this user_id) -->
+    <div class="child-switcher" *ngIf="(children || []).length > 1">
+      <button
+        type="button"
+        class="child-chip"
+        *ngFor="let child of children"
+        [class.active]="child.id === selectedChild?.id"
+        (click)="selectChild(child.id)"
+      >
+        {{ child.name }}
+      </button>
+    </div>
+
+    <!-- Selected Child Summary -->
+    <div class="summary-grid" *ngIf="selectedChild as child">
+      <div class="info-banner accent-blue">
+        <ion-icon name="person-outline" class="banner-icon blue-text"></ion-icon>
+        <div class="banner-main">
+          <div class="child-name">{{ child.name }}</div>
+          <div class="child-meta">{{ child.purok }} &bull; {{ child.ageLabel }}</div>
+        </div>
+        <span class="status-pill">{{ child.feedingStatus }}</span>
+      </div>
+
+      <div class="mini-stats">
+        <div class="mini-card accent-green">
+          <ion-icon name="shield-checkmark-outline" class="mini-icon green-text"></ion-icon>
+          <div>
+            <div class="mini-value">{{ child.completedVaccines }} / {{ child.totalVaccines }}</div>
+            <div class="mini-label">Vaccines Done</div>
+          </div>
+        </div>
+
+        <div class="mini-card accent-orange">
+          <ion-icon name="nutrition-outline" class="mini-icon orange-text"></ion-icon>
+          <div>
+            <div class="mini-value">{{ activeTabCount }}</div>
+            <div class="mini-label">Visible Records</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- No Linked Child Notice -->
+    <div class="empty-box" *ngIf="!isLoading && !selectedChild">
+      No child record is linked to your account ({{ displayUserName }}) in the database. You can submit a request to the BHS using the Request button.
+    </div>
+
+    <!-- Segment Synced with Footer -->
+    <ion-segment
+      class="nb-segment"
+      [value]="selectedFilter"
+      (ionChange)="onFilterChange($event)"
+    >
+      <ion-segment-button value="history">
+        <ion-label>History</ion-label>
+      </ion-segment-button>
+      <ion-segment-button value="vaccine">
+        <ion-label>Vaccines</ion-label>
+      </ion-segment-button>
+      <ion-segment-button value="feeding">
+        <ion-label>Schedule</ion-label>
+      </ion-segment-button>
+    </ion-segment>
+  </div>
+</ion-header>
+
+<!-- SCROLLABLE BOTTOM SECTION -->
+<ion-content class="nb-content">
+  <!-- HISTORY TAB: Weight History Graph + Weight History List -->
+  <div class="tab-panel" *ngIf="selectedFilter === 'history'">
+    <div *ngIf="(childWeightHistory || []).length > 0; else noHistoryData">
+      <p class="latest-weight-label">
+        <strong>Latest Weight:</strong> {{ childWeightHistory[childWeightHistory.length - 1].weight }} kg
+      </p>
+
+      <div class="weight-graph-box">
+        <svg viewBox="0 0 360 185" style="width: 100%; height: auto; display: block;">
+          <defs>
+            <linearGradient id="userWeightAreaGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#17c3e8" stop-opacity="0.32" />
+              <stop offset="100%" stop-color="#17c3e8" stop-opacity="0.03" />
+            </linearGradient>
+          </defs>
+
+          <g stroke="#2a2f35" stroke-width="1">
+            <line x1="24" y1="22" x2="344" y2="22" />
+            <line x1="24" y1="54" x2="344" y2="54" />
+            <line x1="24" y1="86" x2="344" y2="86" />
+            <line x1="24" y1="118" x2="344" y2="118" />
+            <line x1="24" y1="151" x2="344" y2="151" />
+
+            <line x1="24" y1="22" x2="24" y2="151" />
+            <line x1="88" y1="22" x2="88" y2="151" />
+            <line x1="152" y1="22" x2="152" y2="151" />
+            <line x1="216" y1="22" x2="216" y2="151" />
+            <line x1="280" y1="22" x2="280" y2="151" />
+            <line x1="344" y1="22" x2="344" y2="151" />
+          </g>
+
+          <polygon
+            *ngIf="weightGraphAreaPoints()"
+            [attr.points]="weightGraphAreaPoints()"
+            fill="url(#userWeightAreaGrad)">
+          </polygon>
+
+          <polyline
+            fill="none"
+            stroke="#17c3e8"
+            stroke-width="2"
+            [attr.points]="weightGraphPoints()">
+          </polyline>
+
+          <g *ngFor="let pt of weightGraphNodes()">
+            <circle [attr.cx]="pt.x" [attr.cy]="pt.y" r="3.5" fill="#17c3e8"></circle>
+            <text
+              [attr.x]="pt.x"
+              [attr.y]="pt.y - 7"
+              text-anchor="middle"
+              font-size="9.5"
+              font-weight="600"
+              fill="#0f172a"
+            >
+              {{ pt.weight }}kg
+            </text>
+            <text [attr.x]="pt.x" y="168" text-anchor="middle" font-size="8.5" fill="#475569">
+              {{ pt.dateLabel }}
+            </text>
+          </g>
+        </svg>
+      </div>
+
+      <!-- Sa HISTORY TAB: palitan ang <ion-list> ng weight-history-list -->
+      <ion-list lines="inset" class="record-list weight-list">
+        <ion-item *ngFor="let item of childWeightHistory">
+          <ion-label>
+            <h3><strong>{{ item.weight }} kg</strong></h3>
+            <p>{{ item.recorded_at }}</p>
+          </ion-label>
+          <div class="badge-slot weight-badge-slot" slot="end">
+            <ion-badge [color]="getStatusBadgeColor(item.nutritional_status)">
+              {{ item.nutritional_status || 'Recorded' }}
+            </ion-badge>
+          </div>
+        </ion-item>
+      </ion-list>
+    </div>
+
+    <ng-template #noHistoryData>
+      <div class="empty-box">
+        {{ isLoading ? 'Loading weight history from the database...' : 'No weight history recorded yet for your account.' }}
+      </div>
+    </ng-template>
+  </div>
+
+  <!-- VACCINES TAB: Read-Only Vaccine Records -->
+  <div class="tab-panel" *ngIf="selectedFilter === 'vaccine'">
+    <!-- Sa VACCINES TAB: palitan ang <ion-list> ng vaccine-list -->
+    <ion-list lines="full" class="record-list vaccine-list" *ngIf="(childVaccines || []).length > 0; else noVaccineData">
+      <ion-item *ngFor="let v of childVaccines">
+        <ion-icon
+          [name]="v.completed ? 'checkmark-circle' : 'time-outline'"
+          [color]="v.completed ? 'success' : 'primary'"
+          slot="start">
+        </ion-icon>
+        <ion-label>
+          <h2>{{ v.vaccineName }}</h2>
+          <p>{{ v.completed ? 'Given on: ' + (v.dateGiven || 'N/A') : 'Status: Pending' }}</p>
+        </ion-label>
+        <div class="badge-slot vaccine-badge-slot" slot="end">
+          <ion-badge [color]="v.completed ? 'success' : 'medium'" class="given-badge">
+            {{ v.completed ? 'Given' : 'Pending' }}
+          </ion-badge>
+        </div>
+      </ion-item>
+    </ion-list>
+
+    <ng-template #noVaccineData>
+      <div class="empty-box">
+        {{ isLoading ? 'Loading vaccine records from the database...' : 'No vaccine records found for your account.' }}
+      </div>
+    </ng-template>
+  </div>
+
+  <!-- SCHEDULE TAB: Read-Only Feeding/Schedule Records -->
+  <div class="tab-panel" *ngIf="selectedFilter === 'feeding'">
+    <div class="schedule-list" *ngIf="(childFeedings || []).length > 0; else noFeedingData">
+      <div class="schedule-card" *ngFor="let item of childFeedings">
+        <ion-icon name="nutrition-outline" class="item-icon"></ion-icon>
+        <div class="item-info">
+          <div class="item-title">{{ item.title }}</div>
+          <div class="item-sub">{{ item.detail }}</div>
+          <div class="item-date">Date: {{ item.date }}</div>
+        </div>
+        <div class="item-right">
+          <span class="badge-purok" *ngIf="selectedChild">{{ selectedChild.purok }}</span>
+          <span class="badge-status">{{ item.status }}</span>
+          <button type="button" class="request-link" (click)="openRequestModal(item.title)">
+            Request
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <ng-template #noFeedingData>
+      <div class="empty-box">
+        {{ isLoading ? 'Loading feeding records from the database...' : 'No schedule records found for your account.' }}
+      </div>
+    </ng-template>
+  </div>
+
+  <!-- Recent Requests Sent by This User -->
+  <div class="requests-section" *ngIf="(myRequests || []).length > 0">
+    <div class="section-title requests-heading">MY REQUESTS ({{ (myRequests || []).length }})</div>
+    <div class="request-card" *ngFor="let req of myRequests">
+      <div class="request-msg">{{ req.message }}</div>
+      <span class="request-badge">{{ req.status }}</span>
+    </div>
+  </div>
+</ion-content>
+
+<ion-footer class="ion-no-border">
+  <div class="bottom-nav">
+    <button
+      type="button"
+      class="nav-btn"
+      [class.active]="selectedFilter === 'history'"
+      (click)="setFilter('history')"
+    >
+      <ion-icon name="time-outline"></ion-icon>
+      <span>History</span>
+    </button>
+    <button
+      type="button"
+      class="nav-btn"
+      [class.active]="selectedFilter === 'vaccine'"
+      (click)="setFilter('vaccine')"
+    >
+      <ion-icon name="medkit-outline"></ion-icon>
+      <span>Vaccines</span>
+    </button>
+    <button
+      type="button"
+      class="nav-btn"
+      (click)="openScheduleModal()"
+    >
+      <ion-icon name="calendar-outline"></ion-icon>
+      <span>Schedule</span>
+    </button>
+  </div>
+</ion-footer>

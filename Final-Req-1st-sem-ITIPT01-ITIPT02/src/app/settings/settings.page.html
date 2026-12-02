@@ -19,7 +19,7 @@
       </div>
       <div class="profile-info">
         <h3>{{ healthWorkerName() }}</h3>
-        <p class="role-text">Barangay Health Worker (Admin)</p>
+        <p class="role-text">Barangay Health Worker ({{ userRole() }})</p>
         <p class="station-text"><ion-icon name="location-outline"></ion-icon> Assigned: {{ assignedStation() }}</p>
       </div>
     </div>
@@ -37,6 +37,16 @@
         <ion-icon name="archive-outline" slot="start" color="primary"></ion-icon>
         <ion-label>Archived</ion-label>
       </ion-item>
+
+      <ion-item
+        *ngIf="isOriginalAdmin()"
+        class="setting-item clickable-item"
+        button
+        detail="true"
+        (click)="openPromoteModal()">
+        <ion-icon name="person-add-outline" slot="start" color="success"></ion-icon>
+        <ion-label>Manage User Roles</ion-label>
+      </ion-item>
     </div>
 
     <!-- About & Help Section -->
@@ -49,7 +59,7 @@
         <div class="about-details">
           <h5>NutriBantay System</h5>
           <p>Barangay Health Station Immunization & Feeding Program Tracker. Designed to efficiently monitor children's nutritional statuses, track vaccination schedules, and manage health records.</p>
-          <span class="version-tag">Version 1.0.0 (Admin View)</span>
+          <span class="version-tag">Version 1.0.0 ({{ userRole() }} View)</span>
         </div>
       </div>
     </div>
@@ -63,4 +73,86 @@
     </div>
 
   </div>
+
+  <!-- Compact Pop-up Window for Promoting & Revoking Admin Role -->
+  <ion-modal
+    [isOpen]="isPromoteModalOpen()"
+    (didDismiss)="closePromoteModal()"
+    class="promote-user-modal">
+    <ng-template>
+      <ion-header>
+        <ion-toolbar color="success">
+          <ion-buttons slot="start">
+            <ion-button (click)="closePromoteModal(); $event.stopPropagation()">
+              <ion-icon slot="icon-only" name="arrow-back-outline"></ion-icon>
+            </ion-button>
+          </ion-buttons>
+          <ion-title>User Role Management</ion-title>
+        </ion-toolbar>
+      </ion-header>
+
+      <ion-content class="ion-padding promote-modal-content">
+        <ion-searchbar
+          placeholder="Search by last name or first name..."
+          [value]="searchQuery()"
+          (ionInput)="onSearchChange($event)"
+          (ionClear)="clearSearch()"
+          style="padding-inline: 0; padding-top: 0; margin-bottom: 12px;">
+        </ion-searchbar>
+
+        <p class="station-text" style="margin-top: 0; margin-bottom: 10px;">
+          <strong>Regular Users</strong> (Promote to Admin):
+        </p>
+
+        <ion-list *ngIf="filteredRegularUsers().length > 0; else noRegularUsers">
+          <ion-item *ngFor="let u of filteredRegularUsers()">
+            <ion-label>
+              <h3>{{ u.last_name }}, {{ u.first_name }} (@{{ u.username }})</h3>
+              <p>{{ u.email }} • Role: {{ u.role }}</p>
+            </ion-label>
+            <ion-button
+              slot="end"
+              size="small"
+              color="success"
+              [disabled]="promotingUserId() === u.id"
+              (click)="confirmRoleChange(u, 'Admin')">
+              {{ promotingUserId() === u.id ? 'Saving...' : 'Promote' }}
+            </ion-button>
+          </ion-item>
+        </ion-list>
+
+        <ng-template #noRegularUsers>
+          <p class="station-text" style="margin-bottom: 14px;">No regular users matching your search.</p>
+        </ng-template>
+
+        <hr style="border: 0; border-top: 1px solid var(--ion-color-light-shade); margin: 14px 0;">
+
+        <p class="station-text" style="margin-top: 0; margin-bottom: 10px;">
+          <strong>Other Admins</strong> (Revoke Admin Privilege):
+        </p>
+
+        <ion-list *ngIf="filteredOtherAdmins().length > 0; else noOtherAdmins">
+          <ion-item *ngFor="let adm of filteredOtherAdmins()">
+            <ion-label>
+              <h3>{{ adm.last_name }}, {{ adm.first_name }} (@{{ adm.username }})</h3>
+              <p>{{ adm.email }} • Role: {{ adm.role }}</p>
+            </ion-label>
+            <ion-button
+              slot="end"
+              size="small"
+              color="danger"
+              fill="outline"
+              [disabled]="promotingUserId() === adm.id"
+              (click)="confirmRoleChange(adm, 'User')">
+              {{ promotingUserId() === adm.id ? 'Saving...' : 'Revoke Admin' }}
+            </ion-button>
+          </ion-item>
+        </ion-list>
+
+        <ng-template #noOtherAdmins>
+          <p class="station-text" style="margin-bottom: 0;">No other admin accounts matching your search.</p>
+        </ng-template>
+      </ion-content>
+    </ng-template>
+  </ion-modal>
 </ion-content>

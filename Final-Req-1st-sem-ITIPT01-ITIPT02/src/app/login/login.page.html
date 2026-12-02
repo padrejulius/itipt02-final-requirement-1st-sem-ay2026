@@ -1,6 +1,6 @@
 <ion-content class="ion-padding auth-background">
   <div class="login-wrapper">
-    
+
     <!-- App Logo / Branding -->
     <div class="branding-container">
       <div class="logo-badge">
@@ -22,6 +22,7 @@
           label="Username"
           label-placement="floating"
           fill="solid"
+          [disabled]="isSubmitting()"
           required>
         </ion-input>
 
@@ -31,20 +32,48 @@
           name="password"
           id="password"
           class="custom-input"
-          type="password"
+          [type]="showPassword() ? 'text' : 'password'"
           label="Password"
           label-placement="floating"
           fill="solid"
+          [disabled]="isSubmitting()"
           required>
+          <ion-button
+            fill="clear"
+            slot="end"
+            type="button"
+            (click)="togglePasswordVisibility()"
+            [disabled]="isSubmitting()"
+            aria-label="Toggle password visibility">
+            <ion-icon
+              slot="icon-only"
+              [name]="showPassword() ? 'eye-off-outline' : 'eye-outline'">
+            </ion-icon>
+          </ion-button>
         </ion-input>
       </div>
 
       <div class="button-group">
-        <ion-button type="submit" expand="block" shape="round" color="success" class="login-btn">
+        <ion-button
+          type="submit"
+          expand="block"
+          shape="round"
+          color="success"
+          class="login-btn"
+          [disabled]="isSubmitting()">
           <ion-icon name="log-in-outline" slot="start"></ion-icon>
-          Sign In
+          {{ isSubmitting() ? 'Signing In...' : 'Sign In' }}
         </ion-button>
-        <ion-button type="button" expand="block" shape="round" fill="clear" (click)="onCancel()" class="cancel-btn" color="danger">
+
+        <ion-button
+          type="button"
+          expand="block"
+          shape="round"
+          fill="clear"
+          (click)="onCancel()"
+          class="cancel-btn"
+          color="danger"
+          [disabled]="isSubmitting()">
           Cancel
         </ion-button>
       </div>
@@ -52,7 +81,7 @@
 
     <!-- Register Link -->
     <div class="register-link-container">
-      <p>Don't have an account? 
+      <p>Don't have an account?
         <a (click)="goToRegister()" class="register-link">Register here</a>
       </p>
     </div>

@@ -1,0 +1,177 @@
+.nb-toolbar {
+  --background: #22c55e;
+  --color: #ffffff;
+
+  ion-title {
+    font-weight: 700;
+    font-size: 1.1rem;
+  }
+
+  ion-icon {
+    font-size: 1.4rem;
+    color: #ffffff;
+  }
+}
+
+.nb-content {
+  --background: #f3f4f6;
+}
+
+.page-container {
+  padding: 14px 16px 28px;
+}
+
+.profile-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #ffffff;
+  border-radius: 12px;
+  padding: 14px;
+  border-left: 4px solid #3b82f6;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+
+  .profile-avatar {
+    font-size: 2.8rem;
+    color: #16a34a;
+    flex-shrink: 0;
+  }
+
+  .profile-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+
+    .profile-name {
+      font-size: 1rem;
+      font-weight: 700;
+      color: #111827;
+    }
+
+    .profile-username {
+      font-size: 0.78rem;
+      color: #6b7280;
+    }
+
+    .role-badge {
+      align-self: flex-start;
+      margin-top: 4px;
+      background: #dcfce7;
+      color: #15803d;
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+  }
+}
+
+.section-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #4b5563;
+  margin: 16px 2px 6px;
+}
+
+.settings-card {
+  background: #ffffff;
+  border-radius: 12px;
+  padding: 6px 14px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+
+  &.accent-green {
+    border-left: 4px solid #22c55e;
+    padding: 14px;
+  }
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 0;
+
+  &.clickable {
+    cursor: pointer;
+  }
+
+  .setting-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+
+    .setting-icon {
+      font-size: 1.3rem;
+      color: #16a34a;
+      flex-shrink: 0;
+    }
+
+    .setting-title {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: #111827;
+    }
+
+    .setting-desc {
+      font-size: 0.72rem;
+      color: #6b7280;
+    }
+  }
+
+  .chevron-icon {
+    font-size: 1.1rem;
+    color: #9ca3af;
+  }
+}
+
+.divider {
+  height: 1px;
+  background: #e5e7eb;
+  margin: 2px 0;
+}
+
+.about-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+
+  .about-icon {
+    font-size: 1.25rem;
+    color: #16a34a;
+  }
+
+  .about-title {
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: #111827;
+  }
+}
+
+.about-text {
+  margin: 0 0 8px;
+  font-size: 0.76rem;
+  color: #4b5563;
+  line-height: 1.4;
+}
+
+.version-pill {
+  display: inline-block;
+  background: #f3f4f6;
+  color: #374151;
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+
+.logout-container {
+  margin-top: 22px;
+
+  .logout-btn {
+    font-weight: 700;
+    --box-shadow: 0 2px 6px rgba(220, 38, 38, 0.25);
+  }
+}
