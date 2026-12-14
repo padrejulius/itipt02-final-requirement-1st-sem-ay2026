@@ -34,7 +34,8 @@ import {
   chatboxEllipsesOutline,
   settingsOutline,
   checkmarkCircle,
-  calendarOutline
+  calendarOutline,
+  trashOutline
 } from 'ionicons/icons';
 
 interface LoggedInUser {
@@ -163,7 +164,8 @@ export class UserHomePage implements OnInit {
       chatboxEllipsesOutline,
       settingsOutline,
       checkmarkCircle,
-      calendarOutline 
+      calendarOutline,
+      trashOutline
     });
   }
 
@@ -476,71 +478,141 @@ export class UserHomePage implements OnInit {
     return 'warning';
   }
 
-  async openRequestModal(contextLabel?: string): Promise<void> {
-    if (!this.currentUserId) {
-      await this.showToast('Please log in before submitting a request.', 'danger');
-      return;
-    }
+ async openRequestModal(prefillRemarks?: string): Promise<void> {
+  (document.activeElement as HTMLElement | null)?.blur();
 
-    const alert = await this.alertController.create({
-      header: 'Send Request to BHS',
-      subHeader: contextLabel ? `${contextLabel} (${this.displayUserName})` : `User: ${this.displayUserName}`,
-      inputs: [
-        {
-          name: 'message',
-          type: 'textarea',
-          placeholder: 'Enter your request (e.g., record update or schedule request)...'
+  const childLabel = this.selectedChild?.name ? ` for ${this.selectedChild.name}` : '';
+  const todayStr = new Date().toISOString().split('T')[0];
+
+  const alert = await this.alertController.create({
+    header: 'Schedule Request to BHS',
+    subHeader: `Notify admin${childLabel}`,
+    inputs: [
+      {
+        name: 'preferredDate',
+        type: 'date',
+        min: todayStr,
+        value: todayStr
+      },
+      {
+        name: 'remarks',
+        type: 'text',
+        value: prefillRemarks || '',
+        placeholder: 'Remarks (e.g. Vaccine / Checkup)'
+      },
+      {
+        name: 'reason',
+        type: 'textarea',
+        placeholder: 'Reason for schedule request...'
+      }
+    ],
+    buttons: [
+      {
+        text: 'Cancel',
+        role: 'cancel'
+      },
+      {
+        text: 'Send Request',
+        handler: (data) => {
+          const preferredDate = String(data?.preferredDate || '').trim();
+          const remarks = String(data?.remarks || '').trim();
+          const reason = String(data?.reason || '').trim();
+
+          if (!preferredDate || !remarks || !reason) {
+            this.presentToast('Please fill in Date, Remarks, and Reason.', 'warning');
+            return false;
+          }
+
+          const currentUserId =
+            Number((this as any).currentUser?.id) ||
+            Number((this as any).userId) ||
+            Number(localStorage.getItem('user_id')) ||
+            Number(JSON.parse(localStorage.getItem('user') || '{}')?.id) ||
+            0;
+
+          if (!currentUserId) {
+            this.presentToast('User session not found. Please log in again.', 'danger');
+            return false;
+          }
+
+          const formattedMessage = `Date: ${preferredDate} | Remarks: ${remarks} | Reason: ${reason}`;
+
+          const payload = {
+            user_id: currentUserId,
+            child_id: this.selectedChild?.id ?? null,
+            schedule_id: null,
+            request_type: 'schedule_request',
+            message: formattedMessage
+          };
+
+          this.http.post<any>('http://localhost:8000/api/user/requests', payload).subscribe({
+            next: (res) => {
+              const savedItem = {
+                id: res?.id || Date.now(),
+                request_type: 'schedule_request',
+                message: formattedMessage,
+                status: 'Pending',
+                created_at: new Date().toISOString()
+              };
+
+              this.myRequests = [savedItem, ...(this.myRequests || [])];
+              this.cdr.detectChanges();
+              this.presentToast('Schedule request sent! Admin notified.', 'success');
+            },
+            error: (err) => {
+              console.error('Error sending request:', err);
+              this.presentToast('Failed to send request. Check connection.', 'danger');
+            }
+          });
+
+          return true;
         }
-      ],
+      }
+    ]
+  });
+
+  await alert.present();
+}
+
+private async presentToast(message: string, color: 'success' | 'warning' | 'danger'): Promise<void> {
+  const toast = await this.toastController.create({
+    message,
+    duration: 2500,
+    position: 'bottom',
+    color
+  });
+  await toast.present();
+}
+
+async deleteUserRequest(req: any): Promise<void> {
+    if (!req?.id) return;
+
+    const confirmAlert = await this.alertController.create({
+      header: 'Delete Request',
+      message: 'Remove this request from your list?',
       buttons: [
         { text: 'Cancel', role: 'cancel' },
         {
-          text: 'Send Request',
-          handler: async (data) => {
-            const message = String(data?.message || '').trim();
-            if (!message) {
-              await this.showToast('Please enter your request details first.', 'danger');
-              return false;
-            }
-
-            this.http
-              .post<any>(`${this.apiBase}/requests`, {
-                user_id: this.currentUserId,
-                child_id: this.selectedChild?.id ?? null,
-                request_type: contextLabel ? 'record_request' : 'general_request',
-                message
-              })
-              .subscribe({
-                next: async (res) => {
-                  const currentList = Array.isArray(this.myRequests) ? this.myRequests : [];
-                  this.myRequests = [
-                    {
-                      request_type: contextLabel ? 'record_request' : 'general_request',
-                      message,
-                      status: 'Pending'
-                    },
-                    ...currentList
-                  ];
-                  this.cdr.detectChanges();
-                  await this.showToast(
-                    res?.message || 'Request sent to the Barangay Health Station.',
-                    'success'
-                  );
-                },
-                error: async (err) => {
-                  const errMsg =
-                    err?.error?.detail || err?.error?.message || 'Failed to send request.';
-                  await this.showToast(errMsg, 'danger');
-                }
-              });
-
-            return true;
+          text: 'Delete',
+          role: 'destructive',
+          handler: () => {
+            this.http.delete<any>(`http://localhost:8000/api/user/requests/${req.id}`).subscribe({
+              next: () => {
+                this.myRequests = (this.myRequests || []).filter((r: any) => r.id !== req.id);
+                this.cdr.detectChanges();
+                this.presentToast('Request deleted.', 'success');
+              },
+              error: (err) => {
+                console.error('Error deleting user request:', err);
+                this.presentToast('Failed to delete request.', 'danger');
+              }
+            });
           }
         }
       ]
     });
 
-    await alert.present();
+    await confirmAlert.present();
   }
 
 async openScheduleModal(): Promise<void> {

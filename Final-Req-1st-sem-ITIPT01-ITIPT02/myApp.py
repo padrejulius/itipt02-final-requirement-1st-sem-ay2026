@@ -121,10 +121,16 @@ def _ensure_user_requests_table(cursor) -> None:
             request_type VARCHAR(64) DEFAULT 'general_request',
             message TEXT NOT NULL,
             status VARCHAR(32) DEFAULT 'Pending',
+            deleted_by_admin TINYINT(1) DEFAULT 0,
+            deleted_by_user TINYINT(1) DEFAULT 0,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
         """
     )
+    if not _table_has_column(cursor, "user_requests", "deleted_by_admin"):
+        cursor.execute("ALTER TABLE user_requests ADD COLUMN deleted_by_admin TINYINT(1) DEFAULT 0")
+    if not _table_has_column(cursor, "user_requests", "deleted_by_user"):
+        cursor.execute("ALTER TABLE user_requests ADD COLUMN deleted_by_user TINYINT(1) DEFAULT 0")
 
 def _table_has_column(cursor, table_name: str, column_name: str) -> bool:
     cursor.execute(
@@ -1290,15 +1296,28 @@ def get_user_home(user_id: int = Query(...)):
         requests_list = []
         try:
             _ensure_user_requests_table(cursor)
-            cursor.execute(
-                """
-                SELECT id, request_type, message, status, created_at
-                FROM user_requests
-                WHERE user_id = %s
-                ORDER BY id DESC
-                """,
-                (user_id,),
-            )
+            has_del_user = _table_has_column(cursor, "user_requests", "deleted_by_user")
+            if has_del_user:
+                cursor.execute(
+                    """
+                    SELECT id, request_type, message, status, created_at
+                    FROM user_requests
+                    WHERE user_id = %s
+                      AND COALESCE(deleted_by_user, 0) = 0
+                    ORDER BY id DESC
+                    """,
+                    (user_id,),
+                )
+            else:
+                cursor.execute(
+                    """
+                    SELECT id, request_type, message, status, created_at
+                    FROM user_requests
+                    WHERE user_id = %s
+                    ORDER BY id DESC
+                    """,
+                    (user_id,),
+                )
             for req in cursor.fetchall():
                 requests_list.append(
                     {
@@ -1309,7 +1328,8 @@ def get_user_home(user_id: int = Query(...)):
                         "created_at": str(req.get("created_at") or ""),
                     }
                 )
-        except mysql.connector.Error:
+        except Exception as req_err:
+            print("Warning loading user requests:", req_err)
             requests_list = []
 
         return {
@@ -1339,7 +1359,11 @@ def create_user_request(req: UserRequestCreate):
     conn = get_db_connection()
     cursor = conn.cursor()
     try:
-        _ensure_user_requests_table(cursor)
+        try:
+            _ensure_user_requests_table(cursor)
+        except Exception as ensure_err:
+            print("Warning ensuring user_requests table:", ensure_err)
+
         cursor.execute(
             """
             INSERT INTO user_requests (user_id, child_id, schedule_id, request_type, message, status)
@@ -1360,9 +1384,228 @@ def create_user_request(req: UserRequestCreate):
             "id": req_id,
             "message": "Request sent to the Barangay Health Station.",
         }
+    except Exception as err:
+        conn.rollback()
+        print("Error in create_user_request:", repr(err))
+        raise HTTPException(status_code=500, detail=f"Failed to submit request: {err}")
+    finally:
+        cursor.close()
+        conn.close()
+
+
+#========================================
+# FOR REQUESTS AND NOTIFICATIONS
+#========================================
+
+@app.get("/api/admin/requests")
+def get_admin_requests():
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    try:
+        _ensure_user_requests_table(cursor)
+
+        cursor.execute(
+            """
+            SELECT
+                ur.id,
+                ur.user_id,
+                ur.child_id,
+                ur.schedule_id,
+                ur.request_type,
+                ur.message,
+                ur.status,
+                ur.created_at,
+                u.first_name,
+                u.last_name,
+                u.username,
+                c.first_name AS child_first_name,
+                c.last_name AS child_last_name,
+                c.purok
+            FROM user_requests ur
+            LEFT JOIN users u ON ur.user_id = u.id
+            LEFT JOIN children c ON ur.child_id = c.id
+            WHERE COALESCE(ur.deleted_by_admin, 0) = 0
+            ORDER BY ur.id DESC
+            """
+        )
+        rows = cursor.fetchall()
+
+        data = []
+        for row in rows:
+            sender_name = (
+                f"{row.get('first_name') or ''} {row.get('last_name') or ''}".strip()
+                or row.get("username")
+                or f"User #{row.get('user_id')}"
+            )
+            child_name = (
+                f"{row.get('child_first_name') or ''} {row.get('child_last_name') or ''}".strip()
+                or None
+            )
+            req_type = str(row.get("request_type") or "schedule_request")
+
+            data.append({
+                "id": row["id"],
+                "user_id": row.get("user_id"),
+                "child_id": row.get("child_id"),
+                "schedule_id": row.get("schedule_id"),
+                "request_type": req_type,
+                "title": "Schedule Request" if "schedule" in req_type.lower() else "User Request",
+                "message": row.get("message") or "",
+                "senderName": sender_name,
+                "childName": child_name,
+                "purok": row.get("purok"),
+                "status": row.get("status") or "Pending",
+                "date": str(row.get("created_at") or ""),
+            })
+
+        return {"success": True, "data": data}
+    except mysql.connector.Error as err:
+        raise HTTPException(status_code=500, detail=f"Failed to fetch user requests: {err}")
+    finally:
+        cursor.close()
+        conn.close()
+
+
+@app.put("/api/admin/requests/{request_id}/read")
+def mark_admin_request_read(request_id: int):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    try:
+        try:
+            _ensure_user_requests_table(cursor)
+        except Exception as ensure_err:
+            print("Warning ensuring user_requests table:", ensure_err)
+
+        cursor.execute(
+            """
+            UPDATE user_requests
+            SET status = CASE
+                WHEN status IS NULL OR status = '' OR LOWER(status) = 'pending' THEN 'Read'
+                ELSE status
+            END
+            WHERE id = %s
+            """,
+            (request_id,),
+        )
+        conn.commit()
+        return {"success": True, "status": "Read"}
+    except Exception as err:
+        conn.rollback()
+        print("Error in mark_admin_request_read:", repr(err))
+        raise HTTPException(status_code=500, detail=f"Failed to mark request as read: {err}")
+    finally:
+        cursor.close()
+        conn.close()
+
+@app.put("/api/admin/requests/{request_id}/accept")
+def accept_admin_request(request_id: int):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    try:
+        try:
+            _ensure_user_requests_table(cursor)
+        except Exception as ensure_err:
+            print("Warning ensuring user_requests table:", ensure_err)
+
+        cursor.execute(
+            "UPDATE user_requests SET status = 'Accepted' WHERE id = %s",
+            (request_id,),
+        )
+        conn.commit()
+        return {"success": True, "status": "Accepted", "message": "Schedule request accepted."}
+    except Exception as err:
+        conn.rollback()
+        print("Error in accept_admin_request:", repr(err))
+        raise HTTPException(status_code=500, detail=f"Failed to accept request: {err}")
+    finally:
+        cursor.close()
+        conn.close()
+
+
+@app.put("/api/admin/requests/{request_id}/decline")
+def decline_admin_request(request_id: int):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    try:
+        try:
+            _ensure_user_requests_table(cursor)
+        except Exception as ensure_err:
+            print("Warning ensuring user_requests table:", ensure_err)
+
+        cursor.execute(
+            "UPDATE user_requests SET status = 'Declined' WHERE id = %s",
+            (request_id,),
+        )
+        conn.commit()
+        return {"success": True, "status": "Declined", "message": "Schedule request declined."}
+    except Exception as err:
+        conn.rollback()
+        print("Error in decline_admin_request:", repr(err))
+        raise HTTPException(status_code=500, detail=f"Failed to decline request: {err}")
+    finally:
+        cursor.close()
+        conn.close()
+
+
+#===========================
+# DELETE REQUESTS ENDPOINT
+#===========================
+
+@app.delete("/api/admin/requests/{request_id}")
+def delete_request_by_admin(request_id: int):
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    try:
+        _ensure_user_requests_table(cursor)
+        cursor.execute(
+            "SELECT id, COALESCE(deleted_by_user, 0) AS deleted_by_user FROM user_requests WHERE id = %s",
+            (request_id,),
+        )
+        row = cursor.fetchone()
+        if not row:
+            return {"success": True, "deleted_from_db": True}
+
+        if int(row.get("deleted_by_user", 0)) == 1:
+            cursor.execute("DELETE FROM user_requests WHERE id = %s", (request_id,))
+            conn.commit()
+            return {"success": True, "deleted_from_db": True, "message": "Request permanently deleted."}
+
+        cursor.execute("UPDATE user_requests SET deleted_by_admin = 1 WHERE id = %s", (request_id,))
+        conn.commit()
+        return {"success": True, "deleted_from_db": False, "message": "Request removed from admin view."}
     except mysql.connector.Error as err:
         conn.rollback()
-        raise HTTPException(status_code=500, detail=f"Failed to submit request: {err}")
+        raise HTTPException(status_code=500, detail=f"Failed to delete request: {err}")
+    finally:
+        cursor.close()
+        conn.close()
+
+
+@app.delete("/api/user/requests/{request_id}")
+def delete_request_by_user(request_id: int):
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    try:
+        _ensure_user_requests_table(cursor)
+        cursor.execute(
+            "SELECT id, COALESCE(deleted_by_admin, 0) AS deleted_by_admin FROM user_requests WHERE id = %s",
+            (request_id,),
+        )
+        row = cursor.fetchone()
+        if not row:
+            return {"success": True, "deleted_from_db": True}
+
+        if int(row.get("deleted_by_admin", 0)) == 1:
+            cursor.execute("DELETE FROM user_requests WHERE id = %s", (request_id,))
+            conn.commit()
+            return {"success": True, "deleted_from_db": True, "message": "Request permanently deleted."}
+
+        cursor.execute("UPDATE user_requests SET deleted_by_user = 1 WHERE id = %s", (request_id,))
+        conn.commit()
+        return {"success": True, "deleted_from_db": False, "message": "Request removed from user view."}
+    except mysql.connector.Error as err:
+        conn.rollback()
+        raise HTTPException(status_code=500, detail=f"Failed to delete request: {err}")
     finally:
         cursor.close()
         conn.close()

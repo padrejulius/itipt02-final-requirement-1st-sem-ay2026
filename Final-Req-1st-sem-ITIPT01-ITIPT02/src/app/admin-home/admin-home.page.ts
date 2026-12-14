@@ -3,24 +3,72 @@ import { Router } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpClientModule } from '@angular/common/http';
-import { IonHeader, IonToolbar, IonTitle, IonContent, IonButtons, IonButton, IonIcon, IonItem, IonLabel, IonList, IonBadge, IonFooter, AlertController,ToastController} from '@ionic/angular';
+import {
+  IonHeader,
+  IonToolbar,
+  IonTitle,
+  IonContent,
+  IonButtons,
+  IonButton,
+  IonIcon,
+  IonItem,
+  IonLabel,
+  IonList,
+  IonBadge,
+  IonFooter,
+  AlertController,
+  ToastController
+} from '@ionic/angular';
 import { addIcons } from 'ionicons';
-import { settingsOutline, personCircleOutline, peopleOutline, alertCircleOutline, shieldCheckmarkOutline, chevronForwardOutline, personAddOutline, calendarOutline, medicalOutline, personOutline, notificationsOutline, searchOutline, trashOutline} from 'ionicons/icons';
+import {
+  settingsOutline,
+  personCircleOutline,
+  notificationsOutline,
+  peopleOutline,
+  alertCircleOutline,
+  shieldCheckmarkOutline,
+  chevronForwardOutline,
+  personAddOutline,
+  calendarOutline,
+  medicalOutline,
+  personOutline,
+  searchOutline,
+  trashOutline
+} from 'ionicons/icons';
 
 @Component({
   selector: 'app-admin-home',
   templateUrl: './admin-home.page.html',
   styleUrls: ['./admin-home.page.scss'],
   standalone: true,
-  imports: [ CommonModule, FormsModule, HttpClientModule, IonHeader, IonToolbar, IonTitle, IonContent, IonButtons, IonButton, IonIcon, IonItem, IonLabel, IonList, IonBadge,IonFooter ]})
+  imports: [
+    CommonModule,
+    FormsModule,
+    HttpClientModule,
+    IonHeader,
+    IonToolbar,
+    IonTitle,
+    IonContent,
+    IonButtons,
+    IonButton,
+    IonIcon,
+    IonItem,
+    IonLabel,
+    IonList,
+    IonBadge,
+    IonFooter
+  ]
+})
+export class AdminHomePage implements OnInit {
+  private readonly apiBase = 'http://localhost:8000/api';
 
-  export class AdminHomePage implements OnInit {
   healthWorkerName = signal<string>('Administrator');
   assignedPurok = signal<string>('All Puroks');
 
   totalChildren = signal<number>(0);
   feedingProgramCount = signal<number>(0);
   fullyImmunizedCount = signal<number>(0);
+  unreadNotificationsCount = signal<number>(0);
 
   searchTerm = signal<string>('');
   upcomingVaccines = signal<any[]>([]);
@@ -48,6 +96,7 @@ import { settingsOutline, personCircleOutline, peopleOutline, alertCircleOutline
     addIcons({
       'settings-outline': settingsOutline,
       'person-circle-outline': personCircleOutline,
+      'notifications-outline': notificationsOutline,
       'people-outline': peopleOutline,
       'alert-circle-outline': alertCircleOutline,
       'shield-checkmark-outline': shieldCheckmarkOutline,
@@ -56,7 +105,6 @@ import { settingsOutline, personCircleOutline, peopleOutline, alertCircleOutline
       'schedule-outline': calendarOutline,
       'medical-outline': medicalOutline,
       'person-outline': personOutline,
-      'notifications-outline': notificationsOutline,
       'search-outline': searchOutline,
       'trash-outline': trashOutline
     });
@@ -65,15 +113,43 @@ import { settingsOutline, personCircleOutline, peopleOutline, alertCircleOutline
   ngOnInit(): void {
     this.loadDashboardData();
     this.loadUpcomingVaccines();
+    this.loadUnreadNotificationsCount();
   }
 
   ionViewWillEnter(): void {
     this.loadDashboardData();
     this.loadUpcomingVaccines();
+    this.loadUnreadNotificationsCount();
+  }
+
+  loadUnreadNotificationsCount(): void {
+    // Palitan ito kung iba ang endpoint mo sa backend (hal. /admin/requests o /notifications)
+    this.http.get<any>(`${this.apiBase}/admin/requests`).subscribe({
+      next: (response) => {
+        const list = Array.isArray(response)
+          ? response
+          : Array.isArray(response?.data)
+            ? response.data
+            : Array.isArray(response?.requests)
+              ? response.requests
+              : [];
+
+        const pendingCount = list.filter((req: any) => {
+          const status = String(req?.status || 'pending').trim().toLowerCase();
+          return status === 'pending' || status === 'unread';
+        }).length;
+
+        this.unreadNotificationsCount.set(pendingCount);
+        this.cdr.detectChanges();
+      },
+      error: () => {
+        // Huwag pahintuin ang dashboard kung wala pa ang endpoint
+      }
+    });
   }
 
   loadDashboardData(): void {
-    this.http.get<any>('http://localhost:8000/api/children').subscribe({
+    this.http.get<any>(`${this.apiBase}/children`).subscribe({
       next: (response) => {
         if (response && response.success && response.data) {
           this.totalChildren.set(response.data.length);
@@ -92,7 +168,7 @@ import { settingsOutline, personCircleOutline, peopleOutline, alertCircleOutline
       }
     });
 
-    this.http.get<any>('http://localhost:8000/api/children/fully-immunized').subscribe({
+    this.http.get<any>(`${this.apiBase}/children/fully-immunized`).subscribe({
       next: (response) => {
         if (response && response.success && response.data) {
           this.fullyImmunizedCount.set(response.data.length);
@@ -106,7 +182,7 @@ import { settingsOutline, personCircleOutline, peopleOutline, alertCircleOutline
   }
 
   loadUpcomingVaccines(): void {
-    this.http.get<any>('http://localhost:8000/api/vaccine-schedules/upcoming').subscribe({
+    this.http.get<any>(`${this.apiBase}/vaccine-schedules/upcoming`).subscribe({
       next: (response) => {
         if (response && response.success && response.data) {
           const mapped = response.data.map((item: any) => ({
@@ -145,7 +221,7 @@ import { settingsOutline, personCircleOutline, peopleOutline, alertCircleOutline
         {
           text: 'Yes, Remove',
           handler: () => {
-            this.http.put<any>(`http://localhost:8000/api/schedules/archive/${alert.id}`, {}).subscribe({
+            this.http.put<any>(`${this.apiBase}/schedules/archive/${alert.id}`, {}).subscribe({
               next: async (response) => {
                 if (response && response.success) {
                   this.upcomingVaccines.update(list => list.filter(item => item.id !== alert.id));
@@ -180,6 +256,11 @@ import { settingsOutline, personCircleOutline, peopleOutline, alertCircleOutline
     });
 
     await alertPopup.present();
+  }
+
+  openNotifications(): void {
+    (document.activeElement as HTMLElement | null)?.blur();
+    this.router.navigate(['/notifications']);
   }
 
   openScheduleDetails(alert: any): void {

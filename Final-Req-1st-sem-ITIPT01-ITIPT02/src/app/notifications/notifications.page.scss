@@ -1,0 +1,156 @@
+.nb-toolbar {
+  --background: #22c55e;
+  --color: #ffffff;
+
+  ion-title {
+    font-weight: 700;
+    font-size: 1.05rem;
+  }
+
+  ion-back-button {
+    --color: #ffffff;
+  }
+}
+
+.nb-content {
+  --background: #f3f4f6;
+  --padding-top: 12px;
+  --padding-bottom: 20px;
+  --padding-start: 12px;
+  --padding-end: 12px;
+}
+
+.notif-container {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.notif-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  background: #ffffff;
+  border-radius: 12px;
+  padding: 12px;
+  box-shadow: 0 6px 14px rgba(15, 23, 42, 0.12);
+
+  .notif-icon-wrap {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: #dcfce7;
+    color: #16a34a;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+
+    ion-icon {
+      font-size: 1.15rem;
+    }
+  }
+
+  .notif-body {
+    flex: 1;
+    min-width: 0;
+
+    .notif-title, .req{
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: #111827;
+    }
+
+    .notif-msg {
+      font-size: 0.78rem;
+      color: #374151;
+      margin-top: 2px;
+      line-height: 1.35;
+    }
+
+    .notif-meta {
+      font-size: 0.7rem;
+      color: #6b7280;
+      margin-top: 4px;
+    }
+  }
+
+  .notif-status {
+    font-size: 0.65rem;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: #e5e7eb;
+    color: #374151;
+    flex-shrink: 0;
+
+    &.unread {
+      background: #fee2e2;
+      color: #b91c1c;
+    }
+
+    &.declined {
+      background: #fee2e2;
+      color: #b91c1c;
+    }
+  }
+}
+
+.empty-card {
+  margin-top: 24px;
+  background: #ffffff;
+  border-radius: 12px;
+  padding: 24px 16px;
+  text-align: center;
+  color: #6b7280;
+  box-shadow: 0 6px 14px rgba(15, 23, 42, 0.5);
+
+  ion-icon {
+    font-size: 2rem;
+    color: #9ca3af;
+    margin-bottom: 6px;
+  }
+
+  p {
+    margin: 0;
+    font-size: 0.82rem;
+  }
+}
+
+.notif-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  flex-shrink: 0;
+  min-width: 66px;
+}
+
+.notif-actions .notif-status {
+  width: 100%;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+.notif-actions .mini-delete-btn {
+  width: 100%;
+  height: auto;
+  padding: 3px 8px;
+  gap: 3px;
+  border: none;
+  border-radius: 10px;
+  background: #fee2e2;
+  color: #dc2626;
+  font-size: 0.65rem;
+  font-weight: 700;
+  line-height: 1.2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-sizing: border-box;
+
+  ion-icon {
+    font-size: 12px;
+  }
+}

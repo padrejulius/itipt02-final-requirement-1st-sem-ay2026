@@ -1,0 +1,63 @@
+<ion-header class="ion-no-border">
+  <ion-toolbar class="nb-toolbar">
+    <ion-buttons slot="start">
+      <ion-back-button defaultHref="/admin-home"></ion-back-button>
+    </ion-buttons>
+    <ion-title>Notifications</ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content class="nb-content">
+  <div class="notif-container" *ngIf="notifications().length > 0; else emptyNotif">
+    <div
+      class="notif-card"
+      *ngFor="let item of notifications()"
+      (click)="openRequestDetail(item)"
+      style="cursor: pointer;"
+    >
+      <div class="notif-icon-wrap">
+        <ion-icon name="calendar-outline"></ion-icon>
+      </div>
+      <div class="notif-body">
+        <div class="notif-title">{{ item.senderName || 'User' }}</div>
+        <div class="notif-msg">{{ item.message }}</div>
+        <div class="notif-meta">
+          <span class="req">{{ item.title || 'Schedule Request' }}</span>
+          <span *ngIf="item.date">&bull; {{ item.date }}</span>
+        </div>
+      </div>
+      <div class="notif-actions" (click)="$event.stopPropagation()">
+        <span
+          class="notif-status"
+          [class.unread]="item.status === 'Pending' || item.status === 'unread'"
+          [class.accepted]="(item.status || '').toLowerCase() === 'accepted'"
+          [class.declined]="(item.status || '').toLowerCase() === 'declined'"
+        >
+          {{ item.status || 'Pending' }}
+        </span>
+
+        <button
+          *ngIf="
+            (item.status || '').toLowerCase() === 'accepted' ||
+            (item.status || '').toLowerCase() === 'read' ||
+            (item.status || '').toLowerCase() === 'declined'
+          "
+          type="button"
+          class="mini-delete-btn"
+          (click)="deleteAdminNotification(item, $event)"
+          aria-label="Delete notification"
+        >
+          <ion-icon name="trash-outline"></ion-icon>
+          <span>Delete</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <ng-template #emptyNotif>
+    <div class="empty-card">
+      <ion-icon name="notifications-off-outline"></ion-icon>
+      <p>No notifications or schedule requests yet.</p>
+    </div>
+  </ng-template>
+</ion-content>

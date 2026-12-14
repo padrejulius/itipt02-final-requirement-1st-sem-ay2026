@@ -297,3 +297,42 @@
   }
 }
 
+
+/*
+  FOR NOTIFICATIONS
+*/
+
+.notif-btn {
+  position: relative;
+  overflow: visible !important;
+  --overflow: visible;
+  margin-right: 4px;
+
+  &::part(native) {
+    overflow: visible;
+  }
+
+  ion-icon {
+    font-size: 24px;
+  }
+}
+
+.notif-badge {
+  position: absolute;
+  top: -6px;          // Itaas mo pa (e.g. -2px o 0px) kung gusto mo pang mas mataas
+  right: -14px;        // I-adjust pakanan (e.g. -2px o 0px) para lumabas sa gilid ng bell
+  z-index: 10;
+  min-width: 25px;
+  height: 18px;
+  padding: 0 4px;
+  font-size: 10px;
+  font-weight: 700;
+  border-radius: 999px;
+  border: 1.5px solid #d00e0e; // Green border (kapareho ng header) para lutang at malinis gaya sa FB
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  pointer-events: none;
+  color: white;
+}

@@ -197,7 +197,7 @@
     </ng-template>
   </div>
 
-  <!-- SCHEDULE TAB: Read-Only Feeding/Schedule Records -->
+  <!-- SCHEDULE TAB: Read-Only Feeding/Schedule Records + My Requests -->
   <div class="tab-panel" *ngIf="selectedFilter === 'feeding'">
     <div class="schedule-list" *ngIf="(childFeedings || []).length > 0; else noFeedingData">
       <div class="schedule-card" *ngFor="let item of childFeedings">
@@ -210,9 +210,6 @@
         <div class="item-right">
           <span class="badge-purok" *ngIf="selectedChild">{{ selectedChild.purok }}</span>
           <span class="badge-status">{{ item.status }}</span>
-          <button type="button" class="request-link" (click)="openRequestModal(item.title)">
-            Request
-          </button>
         </div>
       </div>
     </div>
@@ -222,14 +219,34 @@
         {{ isLoading ? 'Loading feeding records from the database...' : 'No schedule records found for your account.' }}
       </div>
     </ng-template>
-  </div>
 
-  <!-- Recent Requests Sent by This User -->
-  <div class="requests-section" *ngIf="(myRequests || []).length > 0">
-    <div class="section-title requests-heading">MY REQUESTS ({{ (myRequests || []).length }})</div>
-    <div class="request-card" *ngFor="let req of myRequests">
-      <div class="request-msg">{{ req.message }}</div>
-      <span class="request-badge">{{ req.status }}</span>
+    <!-- Recent Requests Sent by This User (Only inside SCHEDULE tab) -->
+    <div class="requests-section" *ngIf="(myRequests || []).length > 0">
+      <div class="section-title requests-heading">MY REQUESTS ({{ (myRequests || []).length }})</div>
+      <div class="request-card" *ngFor="let req of myRequests">
+        <div class="request-msg">{{ req.message }}</div>
+        <div class="request-actions">
+          <span
+            class="request-badge"
+            [class.accepted]="(req.status || '').toLowerCase() === 'accepted'"
+            [class.declined]="(req.status || '').toLowerCase() === 'declined'"
+            [class.pending]="(req.status || '').toLowerCase() === 'pending'"
+          >
+            {{ req.status || 'Pending' }}
+          </span>
+
+          <button
+            *ngIf=" (req.status || '').toLowerCase() === 'accepted' || (req.status || '').toLowerCase() === 'read' || (req.status || '').toLowerCase() === 'declined'"
+            type="button"
+            class="mini-delete-btn"
+            (click)="deleteUserRequest(req)"
+            aria-label="Delete request"
+          >
+            <ion-icon name="trash-outline"></ion-icon>
+            <span>Delete</span>
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 </ion-content>

@@ -2,7 +2,13 @@
   <ion-toolbar color="success">
     <ion-title>NutriBantay Dashboard</ion-title>
     <ion-buttons slot="end">
-      <ion-button (click)="goToSettings()">
+      <ion-button (click)="openNotifications()" aria-label="Notifications" class="notif-btn">
+        <ion-icon slot="icon-only" name="notifications-outline"></ion-icon>
+        <ion-badge *ngIf="unreadNotificationsCount() > 0" color="danger" class="notif-badge">
+          {{ unreadNotificationsCount() }}
+        </ion-badge>
+      </ion-button>
+      <ion-button (click)="goToSettings()" aria-label="Settings">
         <ion-icon slot="icon-only" name="settings-outline"></ion-icon>
       </ion-button>
     </ion-buttons>
